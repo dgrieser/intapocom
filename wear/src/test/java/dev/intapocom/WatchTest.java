@@ -70,6 +70,25 @@ public class WatchTest {
         }
     }
 
+    @Test public void groupMarksSelectedRoomsWithoutStartingAudio() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            assertEquals(TileStyle.Meter.DOTS, a.meter);
+            find(root, "Group talk").performClick();
+            View kitchen = (View) find(root, "Kitchen").getParent();
+            String broadcast = a.glyphs.symbol("radio");
+            assertNull(find(root, broadcast));
+            kitchen.performClick();
+            assertNotNull(find(kitchen, broadcast));
+            assertNotNull(find(root, "Use selected (1)"));
+            kitchen.performClick();
+            assertNull(find(kitchen, broadcast));
+            assertNotNull(find(root, "All cameras"));
+            assertEquals(0, service.count());
+        }
+    }
+
     @Test public void groupOpenLineAndLossOfFocus() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get();

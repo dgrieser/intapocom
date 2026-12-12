@@ -204,14 +204,27 @@ public final class MainActivity extends IntercomActivity {
         Button ready = chip("All cameras", MINT, INK,
                 () -> intercom(new ArrayList<>(selected.isEmpty() ? cameras : selected)));
         for (Camera c : cameras) {
-            Button item = action(c.name, () -> {});
+            LinearLayout item = row();
+            item.setFocusable(true);
+            item.setBackground(ripple(CARD));
+            pad(item, 10, 0, 10, 0);
+            BroadcastMark mark = new BroadcastMark(18, MINT, INK);
+            item.addView(mark.view, dp(28), dp(28));
+            TextView title = label(c.name, 14, WHITE, true);
+            title.setMaxLines(2);
+            title.setEllipsize(TextUtils.TruncateAt.END);
+            pad(title, 8, 0, 0, 0);
+            item.addView(title, stretch());
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(FILL, dp(48));
+            lp.topMargin = dp(5);
+            body.addView(item, lp);
             item.setOnClickListener(v -> {
                 if (!selected.remove(c)) selected.add(c);
                 boolean on = selected.contains(c);
                 item.setSelected(on);
                 item.setBackground(ripple(on ? 0xff244745 : CARD));
-                item.setTextColor(on ? MINT : WHITE);
-                item.setText(on ? "✓  " + c.name : c.name);
+                title.setTextColor(on ? MINT : WHITE);
+                mark.setChecked(on);
                 ready.setText(selected.isEmpty() ? "All cameras" : "Use selected (" + selected.size() + ")");
             });
         }

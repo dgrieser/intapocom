@@ -114,9 +114,9 @@ final class LevelMeter extends View {
                     paint.setAlpha(52 + (int) (172 * history[i]));
                     canvas.drawRoundRect(x-radius, y-half, x+radius, y+half, radius, radius, paint);
                 }
-                case BARS, RISING -> {
+                case BARS -> {
                     float height = dp * (5f + 11f * i / (count - 1));
-                    float bottom = type == TileStyle.Meter.RISING ? y + 8*dp : y + height / 2;
+                    float bottom = y + 8 * dp;
                     canvas.drawRoundRect(x-radius, bottom-height, x+radius, bottom, radius, radius, paint);
                 }
                 default -> throw new IllegalStateException();
