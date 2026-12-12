@@ -97,6 +97,18 @@ public class EchoControlTest {
         }
     }
 
+    @Test public void aSharedTwentyMillisecondSoundDoesNotCutAnIndependentReply() {
+        try (var speaker = echo.new Speaker()) {
+            short[] caller = signal(4000);
+            echo.sent(caller);
+            for (int i = 0; i < 3; i++) speaker.suppress(signal(160), 8000);
+            short[] vowel = Arrays.copyOfRange(caller, 2000, 2160);
+            short[] reply = vowel.clone();
+            speaker.suppress(reply, 8000);
+            assertArrayEquals(vowel, reply);
+        }
+    }
+
     @Test public void sameRoomFeedbackLimitedWithoutOppositeStream() {
         var mic = echo.new Microphone();
         try (var speaker = echo.new Speaker()) {

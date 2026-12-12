@@ -5,7 +5,10 @@ import java.util.concurrent.CopyOnWriteArrayList;
 // Compare each direction with recent audio actually delivered to the opposite speaker.
 // All streams share the phone speaker, even when only one camera has the talk channel.
 final class EchoControl {
-    private static final int WINDOW = 144; // 18 ms, leaving 2 ms of lag search even in one 20 ms packet
+    // Use up to 80 ms of context to distinguish similar vowels in different voices.
+    // Start matching within one 20 ms packet, leaving 2 ms for the delay search.
+    private static final int WINDOW = 640;
+    private static final int INITIAL = 144;
     private static final int RETURN_PATH = 8000;
     private static final int PHONE_PATH = 3200;
     private final History sent = new History(RETURN_PATH);
@@ -121,25 +124,28 @@ final class EchoControl {
         }
 
         void compare(History history) {
-            if (size < WINDOW / 2 || energy < size * 24f * 24f) return;
+            if (size < INITIAL / 2 || energy < size * 24f * 24f) return;
             int length = history.copy(reference);
-            if (length < size) return;
+            int count = Math.min(size, Math.max(INITIAL, length - 16));
+            if (length < count) return;
+            int skip = size - count;
 
             // Search every possible delay with a sparse dot product. Verify
             // the best candidate at full resolution, including inverted echoes.
             float best = 0;
             int offset = -1;
-            for (int start = length - size; start >= 0; start--) {
+            int step = count >= 360 ? 12 : 4;
+            for (int start = length - count; start >= 0; start--) {
                 float dot = 0, power = 0;
                 // Stagger the sample positions to avoid locking onto one
                 // phase of a feedback tone (e.g. 1 kHz at 8 kHz).
-                for (int base = 0; base + 3 < size; base += 4) {
-                    int j = base + ((base >> 2) & 3);
+                for (int base = 0, k = 0; base + 3 < count; base += step, k++) {
+                    int j = base + (k & 3);
                     float sample = reference[start + j];
-                    dot += sample * window[j];
+                    dot += sample * window[skip + j];
                     power += sample * sample;
                 }
-                if (power < size * 0.25f * 48f * 48f) continue;
+                if (power < count / step * 48f * 48f) continue;
                 float score = dot * dot / power;
                 if (score > best) {
                     best = score;
@@ -147,19 +153,21 @@ final class EchoControl {
                 }
             }
             if (offset < 0) return;
-            float dot = 0, power = 0;
-            for (int j = 0; j < size; j++) {
+            float dot = 0, power = 0, observed = 0;
+            for (int j = 0; j < count; j++) {
                 float sample = reference[offset + j];
-                dot += sample * window[j];
+                float input = window[skip + j];
+                dot += sample * input;
                 power += sample * sample;
+                observed += input * input;
             }
-            match = Math.max(match, dot * dot / (energy * power));
+            if (observed > 0) match = Math.max(match, dot * dot / (observed * power));
         }
 
         void apply(short[] pcm, int rate) {
             // Squared normalized correlation estimates the fraction of shared
             // energy. Leave independent voices alone, even during an open line.
-            float target = Math.max(0.025f, 1 - Math.max(0, match - 0.32f) * 2.8f);
+            float target = Math.max(0.025f, 1 - Math.max(0, match - 0.43f) * 3.2f);
             if (ringing(pcm.length * 8000 / rate)) target = 0.025f;
             if (gain == 1 && target == 1) return;
             float attack = 1f / (rate * 0.002f);
@@ -175,9 +183,9 @@ final class EchoControl {
         // A pure tone follows x[n-1] + x[n+1] = 2 cos(w) x[n]. Require a
         // loud, stable tone for 60 ms before limiting it, so short peaks pass.
         private boolean ringing(int samples) {
-            if (size == WINDOW && energy > size * 2400f * 2400f) {
+            if (size >= INITIAL && energy > size * 2400f * 2400f) {
                 double power = 0, cross = 0, sides = 0;
-                for (int i = 1; i < size - 1; i++) {
+                for (int i = size - INITIAL + 1; i < size - 1; i++) {
                     double center = window[i];
                     double neighbors = window[i - 1] + window[i + 1];
                     power += center * center;
