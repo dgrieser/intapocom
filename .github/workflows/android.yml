@@ -27,7 +27,19 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Fetch Android 15 runtime for Robolectric
+        run: |
+          version=15-robolectric-12650502-i7
+          jar="android-all-instrumented-$version.jar"
+          path="org/robolectric/android-all-instrumented/$version/$jar"
+          mkdir -p "$RUNNER_TEMP/robolectric"
+          cd "$RUNNER_TEMP/robolectric"
+          curl -fsSL --retry 2 --retry-max-time 30 -o "$jar" "https://repo.maven.apache.org/maven2/$path" ||
+            curl -fsSL --retry 2 -o "$jar" "https://maven-central.storage-download.googleapis.com/maven2/$path"
+          echo "33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f  $jar" | sha256sum -c
       - name: Test and build APK
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.dir=${{ runner.temp }}/robolectric
         run: |
           if [[ "$RELEASE" == true ]]; then
             ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
