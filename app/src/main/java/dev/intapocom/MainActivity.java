@@ -12,6 +12,7 @@ import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -350,9 +351,8 @@ public final class MainActivity extends IntercomActivity {
 
     private String meterName(TileStyle.Meter type) {
         return switch (type) {
-            case BARS -> "Bars";
-            case RISING -> "Rising bars";
             case DOTS -> "Dots";
+            case BARS -> "Bars";
             case LINE -> "Line";
             case WAVE -> "Wave";
             case SEGMENTS -> "Segments";
@@ -403,7 +403,7 @@ public final class MainActivity extends IntercomActivity {
     private final class Panel {
         final Camera camera;
         final TileView tile;
-        TextView check;
+        BroadcastMark check;
 
         Panel(Camera camera) {
             this.camera = camera;
@@ -412,8 +412,12 @@ public final class MainActivity extends IntercomActivity {
                 tile.setContentDescription("Edit " + camera.name);
                 tile.setOnClickListener(v -> edit(camera));
             } else if (selecting) {
-                check = glyphs.icon(MainActivity.this, "circle", 22, TileView.foreground(camera.style.color()));
-                tile.addView(check, new android.widget.FrameLayout.LayoutParams(dp(46), dp(46), Gravity.TOP | Gravity.END));
+                int color = camera.style.color();
+                check = new BroadcastMark(24, TileView.foreground(color), color);
+                FrameLayout.LayoutParams mark = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.END);
+                mark.topMargin = dp(10);
+                mark.setMarginEnd(dp(10));
+                tile.addView(check.view, mark);
                 tile.setOnClickListener(v -> {
                     if (held != null) return;
                     stopTalk();
@@ -439,8 +443,7 @@ public final class MainActivity extends IntercomActivity {
             if (selecting) {
                 boolean included = selection.contains(camera);
                 action = included ? "Deselect " : "Select ";
-                String mark = glyphs.symbol(included ? "circle-check" : "circle");
-                if (!mark.contentEquals(check.getText())) check.setText(mark);
+                check.setChecked(included);
                 tile.setAlpha(included ? 1f : .63f);
             } else action = openLine ? (talking ? "Close line to " : "Open line to ") : "Hold to talk to ";
             String description = action + camera.name;

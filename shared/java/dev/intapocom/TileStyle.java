@@ -2,7 +2,14 @@ package dev.intapocom;
 
 record TileStyle(int color, String glyph, Display display) {
     enum Display { BOTH, GLYPH, TITLE }
-    enum Meter { BARS, RISING, DOTS, LINE, WAVE, SEGMENTS, SPLIT, HIDDEN }
+    enum Meter {
+        DOTS, BARS, LINE, WAVE, SEGMENTS, SPLIT, HIDDEN;
+
+        static Meter fromStored(String name) {
+            // Version 1.3.1 saved the bottom-aligned bars as RISING.
+            return "RISING".equals(name) ? BARS : valueOf(name);
+        }
+    }
 
     static final int[] COLORS = {
             0xff80e4ca, 0xffa9cbff, 0xffffce89, 0xffcbb4ff, 0xffffaeb2, 0xffb5e991,

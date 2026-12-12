@@ -58,7 +58,7 @@ class CameraStore {
     }
 
     TileStyle.Meter meter() {
-        return TileStyle.Meter.valueOf(preferences.getString("meter", "BARS"));
+        return TileStyle.Meter.fromStored(preferences.getString("meter", TileStyle.Meter.DOTS.name()));
     }
 
     boolean openLine(boolean previous) {

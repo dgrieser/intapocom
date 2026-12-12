@@ -77,7 +77,7 @@ final class Backup {
             JSONObject json = new JSONObject(new String(plain, StandardCharsets.UTF_8));
             List<Camera> cameras = Camera.decode(json.getJSONArray("cameras"), false);
             if (cameras.isEmpty() || !(json.get("openLine") instanceof Boolean)) throw new IOException("Invalid backup");
-            return new Settings(cameras, TileStyle.Meter.valueOf(json.getString("meter")), json.getBoolean("openLine"));
+            return new Settings(cameras, TileStyle.Meter.fromStored(json.getString("meter")), json.getBoolean("openLine"));
         } finally {
             Arrays.fill(plain, (byte) 0);
         }

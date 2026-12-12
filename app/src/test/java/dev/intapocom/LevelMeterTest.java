@@ -34,8 +34,8 @@ public class LevelMeterTest {
         return bitmap;
     }
 
-    @Test public void risingBarsHaveOneBaselineAndIncreasingHeights() {
-        LevelMeter meter = meter(TileStyle.Meter.RISING);
+    @Test public void barsHaveOneBaselineAndIncreasingHeights() {
+        LevelMeter meter = meter(TileStyle.Meter.BARS);
         meter.level(32768);
         Bitmap image = draw(meter);
         int lastTop = image.getHeight();

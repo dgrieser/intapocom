@@ -73,6 +73,29 @@ abstract class UiActivity extends Activity {
         return drawable;
     }
 
+    final class BroadcastMark {
+        final TextView view;
+        private final GradientDrawable circle = new GradientDrawable();
+        private final int fill;
+        private boolean checked;
+
+        BroadcastMark(int iconSize, int fill, int ink) {
+            this.fill = fill;
+            circle.setShape(GradientDrawable.OVAL);
+            circle.setStroke(dp(2), fill);
+            view = glyphs.icon(UiActivity.this, "radio", iconSize, ink);
+            view.setText("");
+            view.setBackground(circle);
+        }
+
+        void setChecked(boolean value) {
+            if (checked == value) return;
+            checked = value;
+            circle.setColor(checked ? fill : android.graphics.Color.TRANSPARENT);
+            view.setText(checked ? glyphs.symbol("radio") : "");
+        }
+    }
+
     RippleDrawable ripple(int fill) {
         return new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape(fill, 16), null);
     }

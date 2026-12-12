@@ -266,6 +266,40 @@ public class ScreenTest {
         }
     }
 
+    @Test public void groupCirclesShowTheBroadcastGlyphOnlyWhenSelected() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            find(root, "Select cameras").performClick();
+            String broadcast = activity.glyphs.symbol("radio");
+            View hall = find(root, "Select Hall");
+            assertNull(find(hall, broadcast));
+            hall.performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            View mark = find(hall, broadcast);
+            assertEquals(activity.dp(36), mark.getWidth());
+            assertEquals(mark.getWidth(), mark.getHeight());
+            assertNull(find(find(root, "Select Desk"), broadcast));
+            hall.performClick();
+            assertNull(find(hall, broadcast));
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void existingMeterSettingsSurviveTheRename() {
+        var context = RuntimeEnvironment.getApplication();
+        var prefs = context.getSharedPreferences("intercom", 0);
+        CameraStore store = new CameraStore(context);
+        assertEquals(TileStyle.Meter.DOTS, store.meter());
+        for (String saved : new String[]{"BARS", "RISING"}) {
+            prefs.edit().putString("meter", saved).apply();
+            assertEquals(TileStyle.Meter.BARS, store.meter());
+        }
+        store.display(TileStyle.Meter.WAVE, false);
+        assertEquals(TileStyle.Meter.WAVE, store.meter());
+    }
+
     @Test public void meterButtonAndPickerShareCurrentStyle() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
@@ -274,14 +308,18 @@ public class ScreenTest {
             find(root, "Edit tiles").performClick();
             assertSame(find(root, "Import").getParent(), find(root, "Watch").getParent());
             assertSame(find(root, "Export").getParent(), find(root, "Watch").getParent());
+            assertNotNull(find(root, "Dots"));
             find(root, "Meter").performClick();
             var choices = ShadowAlertDialog.getLatestDialog().getWindow().getDecorView();
-            for (String name : new String[]{"Bars", "Rising bars", "Dots", "Line", "Wave", "Segments", "Split", "Hidden"}) {
-                assertNotNull(find(choices, name));
+            ViewGroup rows = (ViewGroup) find(choices, "Dots").getParent().getParent();
+            String[] names = {"Dots", "Bars", "Line", "Wave", "Segments", "Split", "Hidden"};
+            assertEquals(names.length, rows.getChildCount());
+            for (int i = 0; i < names.length; i++) {
+                assertNotNull(find(rows.getChildAt(i), names[i]));
             }
-            ((View) find(choices, "Rising bars").getParent()).performClick();
-            assertNotNull(find(root, "Rising bars"));
-            assertEquals(TileStyle.Meter.RISING, activity.store.meter());
+            ((View) find(choices, "Bars").getParent()).performClick();
+            assertNotNull(find(root, "Bars"));
+            assertEquals(TileStyle.Meter.BARS, activity.store.meter());
             assertEquals(0, service.count());
         }
     }

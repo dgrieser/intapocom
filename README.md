@@ -8,7 +8,7 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 ## Pixel Watch and Wear OS
 
-<img src="docs/watch-menu.png" width="205" alt="Round watch camera list"> <img src="docs/watch-call.png" width="205" alt="Watch push to talk">
+<img src="docs/watch-menu.png" width="205" alt="Round watch camera list"> <img src="docs/watch-group.png" width="205" alt="Watch group selection"> <img src="docs/watch-call.png" width="205" alt="Watch push to talk">
 
 Install `intapocom-release.apk` on your phone and `intapocom-wear-release.apk` on your watch. Use matching signed builds from 1.3 onward for settings transfer. The watch app uses Wear OS 3 or later and talks directly to cameras over Wi-Fi. Connect the watch to the camera network. The phone does not relay audio.
 
@@ -41,7 +41,7 @@ adb -s WATCH_IP:DEBUG_PORT install -r intapocom-wear-release.apk
 
 For multiple rooms, tap the broadcast icon beside the pencil. To start with one room selected, long-press anywhere on its tile in **Open line**. In **Push to talk**, long-press its glyph or the top of the tile. Holding the rest of the tile starts speech immediately.
 
-Select individual tiles or **Select all**, then use **Hold to talk to group** or **Open group line**. One microphone feeds independent camera connections. The footer shows how many are live. A busy room retries independently. Release the button or close the line before changing the selection.
+Select individual tiles or **Select all**. A filled circle with the broadcast icon marks each selected room. Use **Hold to talk to group** or **Open group line** to speak. One microphone feeds independent camera connections. The footer shows how many are live. A busy room retries independently. Release the button or close the line before changing the selection.
 
 Switching modes or leaving the intercom screen stops the microphone and closes any hands-free line. Background playback continues for other active listeners. **Stop all** on screen or in the notification ends all connections. Back or removing the task from Recents also ends them.
 
@@ -55,7 +55,7 @@ Tap the pencil to enter edit mode. Tap a tile to edit it or drag its dotted grip
 
 <img src="docs/meters.png" width="270" alt="Volume meter choices with previews">
 
-Tap **Meter** under **Import**, **Export** and **Watch**. The button and picker preview the styles with simulated levels, without connecting to a camera. Choose **Bars**, **Rising bars** (shared baseline), **Dots**, **Line**, **Wave** (recent levels), **Segments**, **Split** (center outward) or **Hidden**. To use a new meter on the watch, update both apps to 1.3.1 or later and send the settings again.
+Tap **Meter** under **Import**, **Export** and **Watch**. The button and picker preview the styles with simulated levels, without connecting to a camera. Choose **Dots** (default), **Bars** (shared baseline), **Line**, **Wave** (recent levels), **Segments**, **Split** (center outward) or **Hidden**. Both previous bar styles now use **Bars**. To copy a meter choice to your watch, update both apps and send the settings again.
 
 ## Encrypted backups
 
