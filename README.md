@@ -28,6 +28,14 @@ The status under a camera name and its level meter describe incoming sound. The 
 
 Releasing push-to-talk turns off the microphone and discards queued speech. The last talk connection stays idle while the screen is active because closing it can interrupt camera audio. Switching cameras or modes, leaving the screen or pressing **Stop all** frees the talk channel for other clients. Listening retries network failures with delays from 250 ms to 5 seconds. When a camera sends a backlog, the app drops overflow to stay close to live audio.
 
+## Echo and feedback
+
+Both talk modes use Android's voice capture path when its acoustic echo canceller can be enabled. Otherwise the app falls back to the standard microphone. The phone keeps using the selected media output and volume.
+
+A software filter also checks for echoes in both directions. It compares microphone input with recent playback from each active camera and checks returning camera audio against recently transmitted speech. It briefly reduces the level of matching audio and sustained loud feedback tones. It uses short buffers in memory and keeps both streams running.
+
+Echo reduction depends on the room and speaker volume. Overlapping voices can briefly sound quieter. If a phone is close to a camera and feedback persists, lower media volume, move the phone away or use headphones.
+
 ## Media and privacy
 
 The app requests no phone camera access, displays no images and saves no recordings. The tested C200 multiplexes video packets with audio even when asked to disable video. Intapocom requests the lower-bandwidth stream and discards non-audio packets without decoding images. Each active camera consumes bandwidth for that combined stream.

@@ -56,7 +56,7 @@ public class TalkSessionTest {
     }
 
     private TalkSession session(FakeAudio fake) {
-        return new TalkSession(camera, fake, (session, message) -> error.set(message));
+        return new TalkSession(camera, fake, new EchoControl(), (session, message) -> error.set(message));
     }
 
     @Test public void releasesMicrophoneButReusesTransport() throws Exception {

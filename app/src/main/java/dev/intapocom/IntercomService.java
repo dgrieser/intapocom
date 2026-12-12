@@ -20,6 +20,7 @@ public final class IntercomService extends Service {
     private static final String STOP = "dev.intapocom.STOP";
     private static final String CHANNEL = "listen";
     private final Map<String, Receiver> active = new HashMap<>();
+    final EchoControl echo = new EchoControl();
     private final LocalBinder binder = new LocalBinder();
     private boolean running;
     Runnable onStopAll;
@@ -63,7 +64,7 @@ public final class IntercomService extends Service {
         Receiver existing = active.get(camera.id);
         if (existing != null && !existing.retryable) return;
         if (existing != null) existing.cancel();
-        Receiver receiver = new Receiver(camera);
+        Receiver receiver = new Receiver(camera, echo);
         active.put(camera.id, receiver);
         if (!running) {
             startService(new Intent(this, IntercomService.class));
@@ -99,6 +100,7 @@ public final class IntercomService extends Service {
 
     static final class Receiver implements Runnable {
         private final Camera camera;
+        private final EchoControl.Speaker speaker;
         private volatile boolean cancelled;
         private volatile Tapo stream;
         private final Thread worker = new Thread(this, "tapo-listen");
@@ -112,7 +114,10 @@ public final class IntercomService extends Service {
         private AudioTrack output;
         private int rate;
 
-        Receiver(Camera camera) { this.camera = camera; }
+        Receiver(Camera camera, EchoControl echo) {
+            this.camera = camera;
+            speaker = echo.new Speaker();
+        }
 
         void cancel() {
             cancelled = true;
@@ -122,6 +127,12 @@ public final class IntercomService extends Service {
         }
 
         @Override public void run() {
+            try (speaker) {
+                listenLoop();
+            }
+        }
+
+        private void listenLoop() {
             int delay = 250;
             while (!cancelled) {
                 try (Tapo tapo = new Tapo()) {
@@ -198,10 +209,12 @@ public final class IntercomService extends Service {
             if (lastSampleAt < retryPlaybackAt) return;
             try {
                 if (output == null || rate != sampleRate) startOutput(sampleRate);
+                speaker.suppress(pcm, sampleRate);
                 // The device can deliver a backlog in a burst after talk closes. Let
                 // AudioTrack keep its already queued speech, and skip only the overflow.
                 int written = output.write(pcm, 0, pcm.length, AudioTrack.WRITE_NON_BLOCKING);
                 if (written < 0) throw new IllegalStateException("Output failed");
+                speaker.played(pcm, written, sampleRate);
                 live = true;
                 status = "Listening";
             } catch (RuntimeException e) {

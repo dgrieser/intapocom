@@ -183,7 +183,7 @@ public final class MainActivity extends Activity {
         if (owner != panel) {
             stopTalk();
             owner = panel;
-            talk = new TalkSession(panel.camera, audio, (session, error) -> runOnUiThread(() -> {
+            talk = new TalkSession(panel.camera, audio, service.echo, (session, error) -> runOnUiThread(() -> {
                 if (talk != session) return;
                 endLine();
                 Toast.makeText(this, error, Toast.LENGTH_LONG).show();

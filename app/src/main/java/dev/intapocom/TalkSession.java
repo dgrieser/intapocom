@@ -31,12 +31,13 @@ final class TalkSession implements AutoCloseable {
 
     static final Factory ANDROID = new Factory() {
         public Transport connect() { return new Tapo(); }
-        public Source microphone() { return new Microphone(); }
+        public Source microphone() { return Microphone.open(); }
     };
 
     private record Frame(long press, short[] samples) {}
     private final Camera camera;
     private final Factory factory;
+    private final EchoControl echoControl;
     private final BiConsumer<TalkSession, String> failure;
     // Keep at most 800 ms of initial speech while the camera authenticates.
     private final ArrayBlockingQueue<Frame> pending = new ArrayBlockingQueue<>(40);
@@ -61,9 +62,10 @@ final class TalkSession implements AutoCloseable {
         return "Mic live";
     }
 
-    TalkSession(Camera camera, Factory factory, BiConsumer<TalkSession, String> failure) {
+    TalkSession(Camera camera, Factory factory, EchoControl echoControl, BiConsumer<TalkSession, String> failure) {
         this.camera = camera;
         this.factory = factory;
+        this.echoControl = echoControl;
         this.failure = failure;
     }
 
@@ -96,11 +98,13 @@ final class TalkSession implements AutoCloseable {
                 if (closed) return;
                 try (Source mic = factory.microphone()) {
                     SpeechGain gain = new SpeechGain(3);
+                    EchoControl.Microphone filter = echoControl.new Microphone();
                     while (active == press) {
                         Frame frame = new Frame(press, mic.read());
                         if (active != press) break;
                         lastFrame = System.nanoTime();
                         if (gain.apply(frame.samples, 8000) > 80) lastVoice = lastFrame;
+                        filter.suppress(frame.samples);
                         // Socket read timeouts do not cover blocked writes on a lost Wi-Fi link.
                         long since = writeStarted;
                         Transport transport = current;
@@ -143,6 +147,7 @@ final class TalkSession implements AutoCloseable {
                         lastWrite = writeStarted = System.nanoTime();
                         try {
                             transport.send(frame.samples);
+                            echoControl.sent(frame.samples);
                         } finally {
                             writeStarted = 0;
                         }
@@ -190,19 +195,28 @@ final class TalkSession implements AutoCloseable {
         private final AudioRecord mic;
         private AcousticEchoCanceler echo;
 
+        static Microphone open() {
+            try {
+                if (AcousticEchoCanceler.isAvailable()) {
+                    // Some phones expose AEC only on the voice capture path.
+                    return new Microphone(MediaRecorder.AudioSource.VOICE_COMMUNICATION);
+                }
+            } catch (RuntimeException unavailable) {
+                // Keep the ordinary recording path and software filter available.
+            }
+            return new Microphone(MediaRecorder.AudioSource.MIC);
+        }
+
         @SuppressLint("MissingPermission") // Checked by MainActivity before starting.
-        Microphone() {
+        private Microphone(int source) {
             int min = AudioRecord.getMinBufferSize(8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            mic = new AudioRecord(MediaRecorder.AudioSource.MIC, 8000,
+            mic = new AudioRecord(source, 8000,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 3200));
             try {
-                try {
-                    if (AcousticEchoCanceler.isAvailable()) {
-                        echo = AcousticEchoCanceler.create(mic.getAudioSessionId());
-                        if (echo != null) echo.setEnabled(true);
-                    }
-                } catch (RuntimeException unavailable) {
-                    // Echo cancellation is optional on devices with limited audio effects.
+                if (source == MediaRecorder.AudioSource.VOICE_COMMUNICATION) {
+                    echo = AcousticEchoCanceler.create(mic.getAudioSessionId());
+                    if (echo != null && !echo.getEnabled()) echo.setEnabled(true);
+                    if (echo == null || !echo.getEnabled()) throw new IllegalStateException("AEC unavailable");
                 }
                 mic.startRecording();
                 if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
@@ -226,8 +240,11 @@ final class TalkSession implements AutoCloseable {
         }
 
         public void close() {
-            if (echo != null) echo.release();
-            mic.release();
+            try {
+                if (echo != null) echo.release();
+            } finally {
+                mic.release();
+            }
         }
     }
 }

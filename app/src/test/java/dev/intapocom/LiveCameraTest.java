@@ -59,11 +59,18 @@ public class LiveCameraTest {
             }
         };
         var executor = Executors.newSingleThreadExecutor();
-        try (TalkSession call = new TalkSession(camera, factory, (session, error) -> failure.set(error));
+        EchoControl echo = new EchoControl();
+        try (TalkSession call = new TalkSession(camera, factory, echo, (session, error) -> failure.set(error));
              Tapo listener = new Tapo()) {
             var playback = executor.submit(() -> {
                 listener.open(camera, false);
-                listener.listen((data, rate) -> received.addAndGet(data.length));
+                try (var speaker = echo.new Speaker()) {
+                    listener.listen((data, rate) -> {
+                        speaker.suppress(data, rate);
+                        speaker.played(data, data.length, rate);
+                        received.addAndGet(data.length);
+                    });
+                }
                 return null;
             });
             call.start();
