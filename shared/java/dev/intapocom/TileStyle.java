@@ -2,7 +2,7 @@ package dev.intapocom;
 
 record TileStyle(int color, String glyph, Display display) {
     enum Display { BOTH, GLYPH, TITLE }
-    enum Meter { BARS, DOTS, LINE, HIDDEN }
+    enum Meter { BARS, RISING, DOTS, LINE, WAVE, SEGMENTS, SPLIT, HIDDEN }
 
     static final int[] COLORS = {
             0xff80e4ca, 0xffa9cbff, 0xffffce89, 0xffcbb4ff, 0xffffaeb2, 0xffb5e991,

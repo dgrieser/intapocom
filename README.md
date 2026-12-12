@@ -13,7 +13,7 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 Install `intapocom-release.apk` on your phone and `intapocom-wear-release.apk` on your watch. Use matching signed builds from 1.3 onward for settings transfer. The watch app uses Wear OS 3 or later and talks directly to cameras over Wi-Fi. Connect the watch to the camera network. The phone does not relay audio.
 
 1. Open **Receive from phone** on the watch. Keep the screen open.
-2. On the paired phone, tap the pencil, then **Send to watch**. Choose the watch if prompted and enter the eight-digit code shown on its screen. The code expires after two minutes or three incorrect attempts.
+2. On the paired phone, tap the pencil, then **Watch**. Choose the watch if prompted and enter the eight-digit code shown on its screen. The code expires after two minutes or three incorrect attempts.
 3. Review the camera list on the watch and choose **Restore** to replace its settings. This is a one-time copy. Repeat after changing phone settings. The app encrypts the settings before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
 4. Choose a room, or **Group talk** for multiple rooms. Hold the talk button, then release to keep listening. Tap the room name to return. Use **Mode** below the rooms for hands-free calls. **Stop all** ends audio. Scroll with the crown or a swipe.
 
@@ -36,10 +36,12 @@ adb -s WATCH_IP:DEBUG_PORT install -r intapocom-wear-release.apk
 
 | Mode | Start | Stop |
 | --- | --- | --- |
-| Push to talk | Hold a camera button to listen and speak. | Release to stop the microphone and keep listening. Other listeners keep playing too. |
+| Push to talk | Hold the lower part of a tile to listen and speak. | Release to stop the microphone and keep listening. Other listeners keep playing too. |
 | Open line | Tap a camera to listen and speak hands-free. The screen stays awake. | Tap the same tile again to end both directions. Choosing another line closes the previous one. |
 
-For multiple rooms, tap the layers icon beside the pencil. Select individual tiles or **Select all**, then use **Hold to talk to group** or **Open group line**. One microphone feeds independent camera connections. The footer shows how many are live. A busy room retries independently. Release the button or close the line before changing the selection.
+For multiple rooms, tap the broadcast icon beside the pencil. To start with one room selected, long-press anywhere on its tile in **Open line**. In **Push to talk**, long-press its glyph or the top of the tile. Holding the rest of the tile starts speech immediately.
+
+Select individual tiles or **Select all**, then use **Hold to talk to group** or **Open group line**. One microphone feeds independent camera connections. The footer shows how many are live. A busy room retries independently. Release the button or close the line before changing the selection.
 
 Switching modes or leaving the intercom screen stops the microphone and closes any hands-free line. Background playback continues for other active listeners. **Stop all** on screen or in the notification ends all connections. Back or removing the task from Recents also ends them.
 
@@ -47,7 +49,13 @@ Switching modes or leaving the intercom screen stops the microphone and closes a
 
 <img src="docs/edit.png" width="245" alt="Tile edit mode"> <img src="docs/style.png" width="226" alt="Color and display settings"> <img src="docs/group.png" width="245" alt="Group calling">
 
-Tap the pencil to enter edit mode. Tap a tile to edit it or drag its dotted grip to change the order. Tapping the grip also lets you choose a position. **Tile style** offers 12 presets, a custom RGB picker, and searchable monochrome [Lucide](https://lucide.dev/) glyphs. Select **Both**, **Glyph** or **Title** for each tile. Tap **Apply**, then **Test & save**. **Meter** sets bars, dots, a line or no meter across the board. Tap **Done** to return to the intercom.
+Tap the pencil to enter edit mode. Tap a tile to edit it or drag its dotted grip to change the order. Tapping the grip also lets you choose a position. **Tile style** offers 12 presets, a custom RGB picker, and searchable monochrome [Lucide](https://lucide.dev/) glyphs. Select **Both**, **Glyph** or **Title** for each tile. Tap **Apply**, then **Test & save**. Tap **Done** to return to the intercom.
+
+### Volume meters
+
+<img src="docs/meters.png" width="270" alt="Volume meter choices with previews">
+
+Tap **Meter** under **Import**, **Export** and **Watch**. The button and picker preview the styles with simulated levels, without connecting to a camera. Choose **Bars**, **Rising bars** (shared baseline), **Dots**, **Line**, **Wave** (recent levels), **Segments**, **Split** (center outward) or **Hidden**. To use a new meter on the watch, update both apps to 1.3.1 or later and send the settings again.
 
 ## Encrypted backups
 
