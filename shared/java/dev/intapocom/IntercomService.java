@@ -17,6 +17,11 @@ import java.util.HashMap;
 import java.util.Map;
 
 public final class IntercomService extends Service {
+    interface NetworkOwner {
+        void requestWifi();
+        void releaseWifi();
+    }
+
     private static final String STOP = "dev.intapocom.STOP";
     private static final String CHANNEL = "listen";
     private final Map<String, Receiver> active = new HashMap<>();
@@ -39,6 +44,7 @@ public final class IntercomService extends Service {
 
     @Override public void onCreate() {
         super.onCreate();
+        if (getApplication() instanceof NetworkOwner owner) owner.requestWifi();
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel(CHANNEL, "Listening", NotificationManager.IMPORTANCE_LOW));
     }
@@ -95,6 +101,7 @@ public final class IntercomService extends Service {
 
     @Override public void onDestroy() {
         stopAll();
+        if (getApplication() instanceof NetworkOwner owner) owner.releaseWifi();
         super.onDestroy();
     }
 

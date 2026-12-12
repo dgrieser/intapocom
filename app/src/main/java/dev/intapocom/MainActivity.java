@@ -1,22 +1,12 @@
 package dev.intapocom;
 
-import android.Manifest;
-import android.annotation.SuppressLint;
 import android.app.AlertDialog;
-import android.content.ComponentName;
 import android.content.Intent;
-import android.content.ServiceConnection;
-import android.content.pm.PackageManager;
 import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.IBinder;
-import android.provider.Settings;
-import android.net.Uri;
 import android.text.InputType;
 import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowManager;
@@ -33,127 +23,39 @@ import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
-public final class MainActivity extends UiActivity {
+public final class MainActivity extends IntercomActivity {
     interface LoginCheck {
         void verify(Tapo connection, Camera camera) throws Exception;
     }
 
     private LoginCheck login = Tapo::checkLogin;
     private Tapo checking;
-    private CameraStore store;
-    private List<Camera> cameras = new ArrayList<>();
     private final List<Panel> panels = new ArrayList<>();
-    private IntercomService service;
     private LinearLayout list;
     private TextView summary;
-    private AudioManager audioManager;
     private long nextVolumeCheck;
     private boolean muted;
     private Button stop;
-    private TalkSession talk;
-    private TalkSession.Factory audio = TalkSession.ANDROID;
-    private List<Camera> destinations = Collections.emptyList();
     private final List<Camera> selection = new ArrayList<>();
-    private boolean selecting, editing;
+    private boolean selecting;
     private ScrollView scroll;
     private LinearLayout bar, footer;
     private Button groupTalk, selectAll;
-    private TileStyle.Meter meter;
     private BackupFlow backups;
-    private boolean openLine;
     private LinearLayout modes;
     private Button pushMode, lineMode;
-    private View held;
-    private boolean bound;
-    private boolean visible;
 
-    private final ServiceConnection binding = new ServiceConnection() {
-        @Override public void onServiceConnected(ComponentName name, IBinder binder) {
-            service = ((IntercomService.LocalBinder) binder).service();
-            service.onStopAll = MainActivity.this::stopTalk;
-            refresh();
-        }
-
-        @Override public void onServiceDisconnected(ComponentName name) {
-            service = null;
-            stopTalk();
-            refresh();
-        }
-    };
-
-    @Override public void onCreate(Bundle state) {
-        super.onCreate(state);
-        setVolumeControlStream(AudioManager.STREAM_MUSIC);
-        audioManager = getSystemService(AudioManager.class);
-        store = new CameraStore(this);
-        try {
-            cameras = store.load();
-        } catch (Exception e) {
-            new AlertDialog.Builder(this).setTitle("Couldn’t open saved cameras")
-                    .setMessage("Unlock your device and try again. Saved settings are unchanged.")
-                    .setPositiveButton("Close", (d, w) -> finish()).setCancelable(false).show();
-            return;
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::back);
-        }
-        openLine = store.openLine(getPreferences(MODE_PRIVATE).getBoolean("openLine", false));
-        meter = store.meter();
+    @Override void initialize(Bundle state) {
         editing = state != null && state.getBoolean("editing");
-        glyphs = new Glyphs(this);
         backups = new BackupFlow(this, this::restore);
         buildScreen();
-        bound = bindService(new Intent(this, IntercomService.class), binding, BIND_AUTO_CREATE);
-        if (!cameras.isEmpty() && !hasMic() && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
-            permissions();
-        }
     }
 
-    @SuppressLint("GestureBackNavigation") // API 26–32 only. Newer devices use OnBackInvokedDispatcher above.
-    @SuppressWarnings("deprecation")
-    @Override public void onBackPressed() { back(); }
-
-    @Override protected void onResume() {
-        super.onResume();
-        visible = true;
-        if (list != null) ticker.run();
-    }
-
-    @Override protected void onPause() {
-        visible = false;
-        if (list != null) list.removeCallbacks(ticker);
-        endLine();
-        super.onPause();
-    }
-
-    @Override public void onWindowFocusChanged(boolean focused) {
-        super.onWindowFocusChanged(focused);
-        if (!focused) endLine();
-    }
+    @Override void restored() { setTools(false, false); }
 
     @Override protected void onDestroy() {
         cancelCheck();
-        if (service != null) {
-            service.onStopAll = null;
-            if (isFinishing()) service.stopAll();
-        }
-        if (bound) unbindService(binding);
         super.onDestroy();
-    }
-
-    private boolean hasMic() {
-        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    private void permissions() {
-        List<String> needed = new ArrayList<>();
-        if (!hasMic()) needed.add(Manifest.permission.RECORD_AUDIO);
-        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) needed.add(Manifest.permission.POST_NOTIFICATIONS);
-        if (!needed.isEmpty()) {
-            getPreferences(MODE_PRIVATE).edit().putBoolean("asked", true).apply();
-            requestPermissions(needed.toArray(new String[0]), 1);
-        }
     }
 
     @Override public Object onRetainNonConfigurationInstance() {
@@ -168,22 +70,6 @@ public final class MainActivity extends UiActivity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (backups != null) backups.result(requestCode, resultCode, data);
-    }
-
-    private void restore(Backup.Settings settings) {
-        try {
-            store.restore(settings);
-        } catch (Exception e) {
-            Toast.makeText(this, "Couldn’t save restored cameras", Toast.LENGTH_LONG).show();
-            return;
-        }
-        if (service != null) service.stopAll();
-        cameras = settings.cameras();
-        meter = settings.meter();
-        openLine = settings.openLine();
-        setTools(false, false);
-        Toast.makeText(this, "Backup restored", Toast.LENGTH_SHORT).show();
-        if (!hasMic()) permissions();
     }
 
     private void setMode(boolean line) {
@@ -202,116 +88,12 @@ public final class MainActivity extends UiActivity {
         rebuild();
     }
 
-    private void back() {
+    @Override void back() {
         if (editing || selecting) setTools(false, false);
         else finish();
     }
 
-    private void press(View button, List<Camera> targets) {
-        if (editing || held != null || service == null || !visible || targets.isEmpty()) return;
-        if (!hasMic()) {
-            if (!openLine) for (Camera c : targets) service.listen(c);
-            if (shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) permissions();
-            else new AlertDialog.Builder(this).setTitle("Allow microphone access")
-                    .setMessage("Allow microphone access to speak, then try again.")
-                    .setPositiveButton("Open settings", (d, w) -> startActivity(new Intent(
-                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                    .setNegativeButton("Cancel", null).show();
-            return;
-        }
-        if (!destinations.equals(targets)) {
-            stopTalk();
-            destinations = new ArrayList<>(targets);
-            talk = new TalkSession(destinations, audio, service.echo, (session, error) -> runOnUiThread(() -> {
-                if (talk != session) return;
-                endLine();
-                Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-            }));
-        }
-        held = button;
-        for (Camera c : destinations) service.listen(c);
-        if (openLine) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        talk.start();
-        refresh();
-    }
-
-    @SuppressLint("ClickableViewAccessibility")
-    private void bindTalk(View button, List<Camera> targets) {
-        if (!openLine) {
-            button.setOnTouchListener((v, event) -> {
-                switch (event.getActionMasked()) {
-                    case MotionEvent.ACTION_DOWN:
-                        press(v, targets);
-                        break;
-                    case MotionEvent.ACTION_MOVE:
-                        if (event.getX() >= 0 && event.getX() <= v.getWidth()
-                                && event.getY() >= 0 && event.getY() <= v.getHeight()) break;
-                        if (held == v) release();
-                        break;
-                    case MotionEvent.ACTION_UP:
-                    case MotionEvent.ACTION_CANCEL:
-                    case MotionEvent.ACTION_POINTER_DOWN:
-                        if (held == v) release();
-                        break;
-                }
-                return true;
-            });
-            button.setOnKeyListener((v, key, event) -> {
-                if (key != KeyEvent.KEYCODE_ENTER && key != KeyEvent.KEYCODE_DPAD_CENTER
-                        && key != KeyEvent.KEYCODE_SPACE) return false;
-                if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) press(v, targets);
-                if (event.getAction() == KeyEvent.ACTION_UP && held == v) release();
-                return true;
-            });
-        }
-        button.setOnClickListener(v -> {
-            if (openLine) {
-                boolean closing = held == v;
-                endLine();
-                if (!closing) press(v, targets);
-            } else if (service != null && !editing) {
-                for (Camera camera : targets) service.listen(camera);
-            }
-        });
-    }
-
-    private void release() {
-        if (talk == null || openLine) return;
-        // Closing the talk socket interrupts incoming audio on some C200 firmware.
-        talk.pause();
-        held = null;
-        refresh();
-    }
-
-    private void stopTalk() {
-        if (talk == null) return;
-        talk.close();
-        talk = null;
-        held = null;
-        destinations = Collections.emptyList();
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        refresh();
-    }
-
-    private void endLine() {
-        boolean close = openLine && held != null;
-        List<Camera> previous = destinations;
-        stopTalk();
-        if (close && service != null) {
-            for (Camera camera : previous) service.forget(camera.id);
-            refresh();
-        }
-    }
-
-    private final Runnable ticker = new Runnable() {
-        @Override public void run() {
-            if (!visible) return;
-            refresh();
-            list.postDelayed(this, 100);
-        }
-    };
-
-    private void refresh() {
+    @Override void refresh() {
         int count = service == null ? 0 : service.count();
         String text = count == 0 ? "Ready to listen" : count + (count == 1 ? " camera active" : " cameras active");
         if (held != null) {
@@ -476,6 +258,11 @@ public final class MainActivity extends UiActivity {
             }
             pad(actions, 0, 0, 0, 10);
             list.addView(actions);
+            if (!cameras.isEmpty()) {
+                list.addView(compact("Send to watch", () -> new WatchTransfer(this,
+                        new Backup.Settings(new ArrayList<>(cameras), meter, openLine)).choose()), FILL, dp(48));
+                list.addView(new View(this), 1, dp(8));
+            }
             hint("Tap a tile to edit. Drag its grip to reorder.");
         }
         if (cameras.isEmpty()) {

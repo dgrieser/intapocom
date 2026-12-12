@@ -1,0 +1,165 @@
+package dev.intapocom;
+
+import android.app.Application;
+import android.content.ComponentName;
+import android.os.Looper;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.TextView;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.Robolectric;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+import org.robolectric.util.ReflectionHelpers;
+
+import java.util.List;
+
+import static org.junit.Assert.*;
+import static org.robolectric.Shadows.shadowOf;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(application = Application.class, sdk = 35, qualifiers = "w200dp-h200dp-round-watch-xhdpi")
+public class WatchTest {
+    private IntercomService service;
+
+    @Before public void connect() {
+        var app = RuntimeEnvironment.getApplication();
+        shadowOf(app).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        service = Robolectric.setupService(IntercomService.class);
+        shadowOf(app).setComponentNameAndServiceForBindService(new ComponentName(app, IntercomService.class), service.onBind(null));
+    }
+
+    @After public void cleanup() { service.onDestroy(); }
+
+    private View setup(MainActivity activity) {
+        activity.cameras = List.of(
+                new Camera("one", "Kitchen", "127.0.0.1", "demo", new TileStyle(TileStyle.COLORS[0], "cooking-pot", TileStyle.Display.BOTH)),
+                new Camera("two", "Bedroom", "127.0.0.2", "demo", new TileStyle(TileStyle.COLORS[1], "bed", TileStyle.Display.BOTH)));
+        ReflectionHelpers.callInstanceMethod(activity, "home");
+        idle();
+        return activity.getWindow().getDecorView();
+    }
+
+    @Test public void buttonFitsAndReleaseKeepsListening() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            find(root, "Talk to Kitchen").performClick();
+            idle();
+            assertEquals(0, service.count());
+            View hold = find(root, "Hold to talk");
+            assertTrue(hold.isEnabled());
+            assertTrue(hold.getHeight() >= 48 * a.getResources().getDisplayMetrics().density);
+            int[] p = new int[2];
+            find(root, "Stop all").getLocationInWindow(p);
+            assertTrue(p[1] + find(root, "Stop all").getHeight() <= root.getHeight());
+            touch(hold, MotionEvent.ACTION_DOWN);
+            assertEquals(1, service.count());
+            assertSame(hold, a.held);
+            touch(hold, MotionEvent.ACTION_UP);
+            assertNull(a.held);
+            assertEquals(1, service.count());
+            find(root, "Stop all").performClick();
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void groupOpenLineAndLossOfFocus() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            find(root, "Mode · Hold").performClick();
+            find(root, "Open line").performClick();
+            find(root, "Group talk").performClick();
+            find(root, "All cameras").performClick();
+            find(root, "Open line").performClick();
+            assertEquals(2, service.count());
+            assertNotNull(find(root, "Close line"));
+            a.onWindowFocusChanged(false);
+            assertEquals(0, service.count());
+            assertNull(a.held);
+        }
+    }
+
+    @Test public void manualSetupIsAvailableWithoutPhone() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = a.getWindow().getDecorView();
+            assertNotNull(find(root, "Receive from phone"));
+            find(root, "Add camera").performClick();
+            assertNotNull(find(root, "IP or hostname"));
+            find(root, "Test & save").performClick();
+            assertTrue(a.cameras.isEmpty());
+            find(root, "Cancel").performClick();
+            assertFalse(a.editing);
+        }
+    }
+
+    @Test public void acceptsOnlyEncryptedSettingsForCurrentWatchCode() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            setup(a);
+            var result = new java.util.concurrent.atomic.AtomicReference<Backup.Settings>();
+            TextView note = new TextView(a);
+            try (WatchReceive receiver = new WatchReceive(a, new TextView(a), note, result::set)) {
+                char[] code = ReflectionHelpers.getField(receiver, "password");
+                var settings = new Backup.Settings(a.cameras, TileStyle.Meter.DOTS, true);
+                receiver.onMessageReceived(packet(Backup.encrypt(settings, "wrong code".toCharArray())));
+                waitFor(() -> note.getText().toString().contains("mismatch"));
+                assertNull(result.get());
+                receiver.onMessageReceived(packet(Backup.encrypt(settings, code)));
+                waitFor(() -> result.get() != null);
+                assertEquals(2, result.get().cameras().size());
+                assertEquals(a.cameras.get(0).password, result.get().cameras().get(0).password);
+                assertEquals(a.cameras.get(1).style, result.get().cameras().get(1).style);
+                assertEquals(TileStyle.Meter.DOTS, result.get().meter());
+                assertTrue(result.get().openLine());
+                assertArrayEquals(new char[8], code);
+            }
+        }
+    }
+
+    private static com.google.android.gms.wearable.MessageEvent packet(byte[] payload) {
+        return new com.google.android.gms.wearable.MessageEvent() {
+            public String getPath() { return Backup.WATCH_PATH; }
+            public int getRequestId() { return 1; }
+            public byte[] getData() { return payload; }
+            public String getSourceNodeId() { return "test-phone"; }
+        };
+    }
+
+    private static void waitFor(java.util.function.BooleanSupplier ready) throws Exception {
+        long end = System.nanoTime() + 8_000_000_000L;
+        while (!ready.getAsBoolean() && System.nanoTime() < end) {
+            Thread.sleep(10);
+            idle();
+        }
+        assertTrue(ready.getAsBoolean());
+    }
+
+    private static void touch(View v, int event) {
+        MotionEvent e = MotionEvent.obtain(0, 0, event, 2, 2, 0);
+        v.dispatchTouchEvent(e);
+        e.recycle();
+    }
+
+    private static void idle() { shadowOf(Looper.getMainLooper()).idle(); }
+
+    private static View find(View view, String text) {
+        if (text.equals(view.getContentDescription())) return view;
+        if (view instanceof TextView label && text.contentEquals(label.getText())) return view;
+        if (view instanceof ViewGroup group) {
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View result = find(group.getChildAt(i), text);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+}

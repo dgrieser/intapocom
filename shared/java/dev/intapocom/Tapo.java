@@ -40,6 +40,12 @@ final class Tapo implements Closeable, TalkSession.Transport {
     private static final String TALK = "{\"params\":{\"talk\":{\"mode\":\"aec\"},\"method\":\"get\"},\"seq\":3,\"type\":\"request\"}";
     // C200 delivers a multiplexed transport even with video disabled. Minimize its bandwidth.
     private static final String LISTEN = "{\"params\":{\"preview\":{\"audio\":[\"enable\"],\"channels\":[0],\"resolutions\":[\"VGA\"]},\"method\":\"get\"},\"seq\":1,\"type\":\"request\"}";
+    interface Connector {
+        void connect(Socket socket, String host, int port, int timeout) throws IOException;
+    }
+    static volatile Connector connector = (socket, host, port, timeout) ->
+            socket.connect(new InetSocketAddress(host, port), timeout);
+
     private final Socket socket = new Socket();
     private BufferedInputStream in;
     private OutputStream out;
@@ -48,7 +54,7 @@ final class Tapo implements Closeable, TalkSession.Transport {
     private final TalkPackets packets = new TalkPackets();
 
     private void authenticate(Camera camera, boolean talk) throws Exception {
-        socket.connect(new InetSocketAddress(camera.host, 8800), 2500);
+        connector.connect(socket, camera.host, 8800, 2500);
         socket.setTcpNoDelay(true);
         // Keep stale speech from accumulating in the TCP queue on a poor link.
         if (talk) socket.setSendBufferSize(8192);

@@ -53,6 +53,7 @@ jobs:
           else
             ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
             cp app/build/outputs/apk/debug/app-debug.apk intapocom-debug.apk
+            cp wear/build/outputs/apk/debug/wear-debug.apk intapocom-wear-debug.apk
           fi
       - name: Sign release
         if: env.RELEASE == 'true'
@@ -67,12 +68,19 @@ jobs:
           key=$(mktemp "$RUNNER_TEMP/keystore.XXXXXXXX")
           trap 'rm -f "$key"' EXIT
           printf '%s' "$SIGNINGKEY_BASE64" | base64 --decode > "$key"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks "$key" --ks-key-alias "$KEY_ALIAS" \
-            --ks-pass env:KEY_STORE_PASSWORD --key-pass env:KEY_PASSWORD \
-            --out intapocom-release.apk app/build/outputs/apk/release/app-release-unsigned.apk
-      - name: Verify signature
-        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs intapocom-*.apk'
+          for module in app wear; do
+            output=intapocom-release.apk
+            if [[ "$module" == wear ]]; then output=intapocom-wear-release.apk; fi
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+              --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:KEY_STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+              --out "$output" "$module/build/outputs/apk/release/$module-release-unsigned.apk"
+          done
+      - name: Verify both APK signatures
+        run: |
+          for apk in intapocom-*.apk; do
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$apk"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: intapocom-${{ env.RELEASE == 'true' && 'release' || 'debug' }}
@@ -88,7 +96,7 @@ jobs:
       actions: read
       contents: write
     steps:
-      - name: Publish signed APK on the tag's release
+      - name: Publish signed APKs on the tag's release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -96,10 +104,13 @@ jobs:
         run: |
           set -euo pipefail
           gh run download "$GITHUB_RUN_ID" --name intapocom-release
-          test -s intapocom-release.apk
+          files=(intapocom-release.apk intapocom-wear-release.apk)
+          for apk in "${files[@]}"; do test -s "$apk"; done
+          flags=()
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
           if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release upload "$TAG" intapocom-release.apk --clobber
+            gh release upload "$TAG" "${files[@]}" --clobber
           else
-            gh release create "$TAG" intapocom-release.apk --verify-tag \
+            gh release create "$TAG" "${files[@]}" "${flags[@]}" --verify-tag \
               --title "Intapocom $TAG" --generate-notes
           fi

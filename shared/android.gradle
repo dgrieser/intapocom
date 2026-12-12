@@ -1,0 +1,54 @@
+def signingFile = rootProject.file(providers.gradleProperty('keystoreProperties').getOrElse('keystore.properties'))
+def signing = new Properties()
+if (signingFile.exists()) {
+    signingFile.withInputStream { signing.load(it) }
+} else if (providers.gradleProperty('keystoreProperties').isPresent()) {
+    throw new GradleException('Signing properties file missing')
+}
+
+android {
+    namespace 'dev.intapocom'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'dev.intapocom'
+        targetSdk 36
+    }
+
+    sourceSets.main {
+        java.srcDir rootProject.file("shared/java")
+        res.srcDir rootProject.file("shared/res")
+        assets.srcDir rootProject.file("shared/assets")
+    }
+
+    if (signingFile.exists()) {
+        signingConfigs {
+            release {
+                storeFile = signingFile.parentFile.toPath().resolve(signing.storeFile).toFile()
+                storePassword = signing.storePassword
+                keyAlias = signing.keyAlias
+                keyPassword = signing.keyPassword ?: signing.storePassword
+            }
+        }
+        buildTypes.release.signingConfig = signingConfigs.release
+    }
+
+    testOptions {
+        unitTests.includeAndroidResources = true
+        unitTests.all {
+            systemProperty "robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'com.google.android.gms:play-services-wearable:20.0.1'
+    testImplementation 'org.robolectric:robolectric:4.15.1'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+}
