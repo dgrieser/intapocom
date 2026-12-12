@@ -1,6 +1,8 @@
 name: Android APK
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       release:
@@ -76,3 +78,28 @@ jobs:
           name: intapocom-${{ env.RELEASE == 'true' && 'release' || 'debug' }}
           path: intapocom-*.apk
           if-no-files-found: error
+
+  publish:
+    needs: apk
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - name: Publish signed APK on the tag's release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name intapocom-release
+          test -s intapocom-release.apk
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" intapocom-release.apk --clobber
+          else
+            gh release create "$TAG" intapocom-release.apk --verify-tag \
+              --title "Intapocom $TAG" --generate-notes
+          fi

@@ -21,6 +21,7 @@ public class TalkSessionTest {
         final LinkedBlockingQueue<Integer> sent = new LinkedBlockingQueue<>();
         final CountDownLatch ready = new CountDownLatch(1);
         boolean stall, interrupt, reject;
+        String stallId, rejectId;
 
         public TalkSession.Source microphone() {
             int id = microphones.incrementAndGet();
@@ -40,8 +41,8 @@ public class TalkSessionTest {
 
                 public void open(Camera c, boolean talk) throws Exception {
                     attempt = connections.incrementAndGet();
-                    if (reject) throw new Tapo.Rejected("Check Tapo password");
-                    if (stall) ready.await();
+                    if (reject || c.id.equals(rejectId)) throw new Tapo.Rejected("Check Tapo password");
+                    if (stall || c.id.equals(stallId)) ready.await();
                     if (interrupt && attempt == 1) throw new IOException("Busy");
                 }
 
@@ -114,6 +115,32 @@ public class TalkSessionTest {
             assertEquals(1, fake.connections.get());
             assertTrue(fake.sent.isEmpty());
         }
+    }
+
+    @Test public void groupSharesOneMicrophoneAndIsolatesSlowOrRejectedCameras() throws Exception {
+        FakeAudio fake = new FakeAudio();
+        fake.stallId = "slow";
+        fake.rejectId = "denied";
+        var slow = new Camera("slow", "Slow", "slow.local", "");
+        var denied = new Camera("denied", "Denied", "denied.local", "");
+        try (TalkSession call = new TalkSession(java.util.List.of(camera, slow, denied), fake, new EchoControl(),
+                (session, message) -> error.set(message))) {
+            call.start();
+            waitFor(() -> call.sendingCount() == 1 && call.status(denied).equals("Check Tapo password"));
+            assertEquals("Mic live", call.status(camera));
+            assertEquals(1, fake.microphones.get());
+            fake.ready.countDown();
+            waitFor(() -> call.sendingCount() == 2);
+            call.pause();
+            waitFor(() -> fake.releases.get() == 1);
+            assertEquals(0, call.sendingCount());
+            call.start();
+            waitFor(() -> call.sendingCount() == 2);
+            assertEquals(2, fake.microphones.get());
+            assertEquals(3, fake.connections.get());
+        }
+        waitFor(() -> fake.releases.get() == 2);
+        assertNull(error.get());
     }
 
     private static void waitFor(java.util.function.BooleanSupplier condition) throws Exception {
