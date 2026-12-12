@@ -1,4 +1,5 @@
 <resources>
+    <string name="glyph_name">Glyph  ·  %1$s</string>
     <string name="test_and_save">Test &amp; save</string>
     <string name="checking">Checking…</string>
     <string name="testing_login">Testing camera login…</string>

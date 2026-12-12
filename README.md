@@ -4,9 +4,11 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 <img src="docs/intercom.png" width="280" alt="Push-to-talk controls"> <img src="docs/open-line.png" width="280" alt="Hands-free line controls">
 
+[Download signed APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-release.apk)
+
 ## Use
 
-1. Connect your phone to the same network as the cameras. Tap **Add camera**, enter a name, local IP or hostname and the Tapo account password. The app uses the device’s admin login automatically.
+1. Connect your phone to the same network as the cameras. Tap **Add camera** below the tiles (use the pencil first if you already have cameras), enter a name, local IP or hostname and the Tapo account password. The app uses the device’s admin login automatically.
 2. Tap **Test & save**. The app checks the login directly with the camera before storing changes. An incorrect password or unreachable camera leaves the saved settings unchanged. When editing, leave the password blank to reuse the current one for the same address.
 3. Allow microphone access for talk and notifications for background controls.
 4. Choose **Push to talk** or **Open line**. The app remembers your choice.
@@ -14,13 +16,27 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 | Mode | Start | Stop |
 | --- | --- | --- |
 | Push to talk | Hold a camera button to listen and speak. | Release to stop the microphone and keep listening. Other listeners keep playing too. |
-| Open line | Tap a camera to listen and speak hands-free. The screen stays awake. | Tap **Close line** to end both directions. Choosing another line closes the previous one. |
+| Open line | Tap a camera to listen and speak hands-free. The screen stays awake. | Tap the same tile again to end both directions. Choosing another line closes the previous one. |
 
-Only one camera receives your voice at a time. Switching modes or leaving the intercom screen stops the microphone and closes any hands-free line. Background playback continues for other active listeners. **Stop all** on screen or in the notification ends all connections. Back or removing the task from Recents also ends them.
+For multiple rooms, tap the layers icon beside the pencil. Select individual tiles or **Select all**, then use **Hold to talk to group** or **Open group line**. One microphone feeds independent camera connections. The footer shows how many are live. A busy room retries independently. Release the button or close the line before changing the selection.
+
+Switching modes or leaving the intercom screen stops the microphone and closes any hands-free line. Background playback continues for other active listeners. **Stop all** on screen or in the notification ends all connections. Back or removing the task from Recents also ends them.
+
+## Edit tiles
+
+<img src="docs/edit.png" width="245" alt="Tile edit mode"> <img src="docs/style.png" width="226" alt="Color and display settings"> <img src="docs/group.png" width="245" alt="Group calling">
+
+Tap the pencil to enter edit mode. Tap a tile to edit it or drag its dotted grip to change the order. Tapping the grip also lets you choose a position. **Tile style** offers 12 presets, a custom RGB picker, and searchable monochrome [Lucide](https://lucide.dev/) glyphs. Select **Both**, **Glyph** or **Title** for each tile. Tap **Apply**, then **Test & save**. **Meter** sets bars, dots, a line or no meter across the board. Tap **Done** to return to the intercom.
+
+## Encrypted backups
+
+Use **Export** in edit mode. Choose a long, unique password, confirm it and choose a destination. The file includes camera addresses and login passwords, tile order and styles, meter and talk mode. The app cannot recover the backup password. Files use AES-256-GCM with a random 96-bit nonce and a PBKDF2-HMAC-SHA256 key derived with a random 128-bit salt and 600,000 iterations. Only ciphertext and the authenticated file header go to the file picker.
+
+Use **Import** and unlock a trusted file to review its cameras. Confirm **Replace all** to stop audio and overwrite local settings. Import works offline. A wrong password, damaged file or cancellation leaves saved cameras unchanged.
 
 ## Audio status
 
-The status under a camera name and its level meter describe incoming sound. The footer describes what the phone is sending. Both directions use separate connections and retry independently.
+Each tile shows the listening state or talk status. Its level meter shows incoming sound. The footer describes what the phone is sending. Both directions use separate connections and retry independently.
 
 - **Listening** means the app is receiving camera audio. Playback follows Android media volume and the current media output. If you see the meter move but hear nothing, check media volume and whether a Bluetooth headset is selected.
 - **Waiting for camera audio** can appear briefly when the camera switches out of talk mode. If an audio timeout or refusal persists, close other camera viewers to free up a stream. An error number comes from the camera.
@@ -55,7 +71,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 The standard tests exercise audio packets, codecs and Android controls. The optional camera tests verify login, count incoming samples during and after silent transmissions, and force a talk connection drop to check hands-free recovery. They cannot verify audible speaker output or echo.
 
-To run it, keep a private Java properties file outside the repository with ip and password entries. Pass its absolute path only for this command.
+To run it, keep a private Java properties file outside the repository with ip and password entries. Pass its absolute path only for this command. Optionally set `INTAPOCOM_SECOND_HOST` to a second test camera with the same password for simultaneous silent talk tests.
 
 ```sh
 INTAPOCOM_TEST_CAMERA=/absolute/path/to/.secret ./gradlew testDebugUnitTest --tests dev.intapocom.LiveCameraTest --rerun-tasks
@@ -71,7 +87,7 @@ For local signing, copy `keystore.properties.example` to `keystore.properties` a
 
 With a signing configuration, the installable APK is `app/build/outputs/apk/release/app-release.apk`. Without it, Gradle produces an unsigned APK.
 
-In GitHub Actions, run **Android APK** for a debug artifact. Select **Sign with the Android release key** or push a `v*` tag for a signed release artifact. Set the following repository secrets before requesting a release. The workflow fails if a signing value is missing.
+In GitHub Actions, run **Android APK** for a debug artifact. Select **Sign with the Android release key** or push a `v*` tag for a signed release artifact. Pull requests run the tests and lint with a debug APK. Pushing a `v*` tag also publishes the signed APK to the corresponding GitHub Release. Manual builds stay in Actions. Set the following repository secrets before requesting a release. The workflow fails if a signing value is missing.
 
 | Secret | Value |
 | --- | --- |
@@ -81,3 +97,7 @@ In GitHub Actions, run **Android APK** for a debug artifact. Select **Sign with 
 | `KEY_PASSWORD` | Private key password |
 
 Use the same signing certificate for all updates to an installed build. Switching between debug and release keys requires uninstalling the previous build, which clears saved cameras.
+
+## Credits
+
+[Lucide Static](https://lucide.dev/guide/packages/lucide-static) 1.91.0 provides the offline icon font and name table. The [Lucide and Feather license notices](app/src/main/assets/LUCIDE-LICENSE.txt) ship with the APK.

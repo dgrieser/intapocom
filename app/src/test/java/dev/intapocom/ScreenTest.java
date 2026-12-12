@@ -145,10 +145,72 @@ public class ScreenTest {
             assertNotNull(service.receiver("b"));
             assertNull(service.receiver("a"));
             activity.onWindowFocusChanged(false);
-            assertEquals("Hold to talk", ((TextView) desk).getText().toString());
+            assertEquals("Hold to talk to Desk", desk.getContentDescription());
             assertEquals(1, service.count());
             service.onTaskRemoved(null);
             assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void gridAndEditToolsDoNotStartAudio() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            shadowOf(Looper.getMainLooper()).idle();
+            View left = find(root, "Hold to talk to Hall");
+            View right = find(root, "Hold to talk to Desk");
+            assertTrue(left.getHeight() >= 140 * activity.getResources().getDisplayMetrics().density);
+            assertTrue(left.getRight() < right.getLeft());
+            assertEquals(left.getParent(), right.getParent());
+            assertNull(find(root, "Add camera"));
+            find(root, "Edit tiles").performClick();
+            assertNotNull(find(root, "Move Desk"));
+            assertNotNull(find(root, "Add camera"));
+            assertNull(find(root, "Hold to talk to Hall"));
+            ReflectionHelpers.setField(activity, "store", new CameraStore(activity) {
+                @Override void save(List<Camera> items) {}
+            });
+            ReflectionHelpers.callInstanceMethod(activity, "move",
+                    ReflectionHelpers.ClassParameter.from(int.class, 1),
+                    ReflectionHelpers.ClassParameter.from(int.class, 0));
+            find(root, "Meter").performClick();
+            ((View) find(ShadowAlertDialog.getLatestDialog().getWindow().getDecorView(), "Hidden").getParent()).performClick();
+            find(root, "Done").performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            TileView desk = (TileView) find(root, "Hold to talk to Desk");
+            assertEquals(View.GONE, desk.meter.getVisibility());
+            assertTrue(desk.getRight() < find(root, "Hold to talk to Hall").getLeft());
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void groupPushAndOpenLineCloseAllDestinationsSafely() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            find(root, "Select cameras").performClick();
+            assertFalse(find(root, "Hold to talk to group").isEnabled());
+            find(root, "Select all").performClick();
+            View group = find(root, "Hold to talk to group");
+            touch(group, MotionEvent.ACTION_DOWN);
+            assertEquals(2, service.count());
+            assertFalse(find(root, "Deselect Desk").isEnabled());
+            touch(group, MotionEvent.ACTION_UP);
+            assertEquals(2, service.count());
+            find(root, "Stop all").performClick();
+            assertEquals(0, service.count());
+            find(root, "Open line").performClick();
+            find(root, "Open group line").performClick();
+            assertEquals(2, service.count());
+            find(root, "Close group line").performClick();
+            assertEquals(0, service.count());
+            find(root, "Open group line").performClick();
+            find(root, "Done").performClick();
+            assertEquals(0, service.count());
+            assertNull(ReflectionHelpers.getField(activity, "talk"));
         }
     }
 
@@ -183,6 +245,7 @@ public class ScreenTest {
             assertFalse(add.isShowing());
             assertEquals("Desk", saved.get().get(0).name);
 
+            find(root, "Edit tiles").performClick();
             find(root, "Edit Desk").performClick();
             AlertDialog edit = (AlertDialog) ShadowAlertDialog.getLatestDialog();
             field(edit, "Camera name").setText("Office");
@@ -206,6 +269,7 @@ public class ScreenTest {
             ReflectionHelpers.setField(activity, "login", (MainActivity.LoginCheck) (connection, camera) -> {
                 throw new java.net.SocketTimeoutException();
             });
+            find(root, "Edit tiles").performClick();
             find(root, "Edit Desk").performClick();
             AlertDialog dialog = (AlertDialog) ShadowAlertDialog.getLatestDialog();
             field(dialog, "Camera name").setText("New desk");

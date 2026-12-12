@@ -7,7 +7,6 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.security.KeyStore;
 import java.util.ArrayList;
@@ -46,24 +45,36 @@ class CameraStore {
         cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128,
                 Base64.decode(preferences.getString("nonce", ""), Base64.NO_WRAP)));
         JSONArray array = new JSONArray(new String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), "UTF-8"));
-        for (int i = 0; i < array.length(); i++) {
-            JSONObject item = array.getJSONObject(i);
-            cameras.add(new Camera(item.getString("id"), item.getString("name"),
-                    item.getString("host"), item.getString("password")));
-        }
-        return cameras;
+        return Camera.decode(array, true);
     }
 
     void save(List<Camera> cameras) throws Exception {
-        JSONArray array = new JSONArray();
-        for (Camera c : cameras) {
-            array.put(new JSONObject().put("id", c.id).put("name", c.name)
-                    .put("host", c.host).put("password", c.password));
-        }
+        encrypted(cameras).apply();
+    }
+
+    void restore(Backup.Settings settings) throws Exception {
+        encrypted(settings.cameras()).putString("meter", settings.meter().name())
+                .putBoolean("openLine", settings.openLine()).apply();
+    }
+
+    TileStyle.Meter meter() {
+        return TileStyle.Meter.valueOf(preferences.getString("meter", "BARS"));
+    }
+
+    boolean openLine(boolean previous) {
+        return preferences.getBoolean("openLine", previous);
+    }
+
+    void display(TileStyle.Meter meter, boolean openLine) {
+        preferences.edit().putString("meter", meter.name()).putBoolean("openLine", openLine).apply();
+    }
+
+    private SharedPreferences.Editor encrypted(List<Camera> cameras) throws Exception {
+        JSONArray array = Camera.encode(cameras);
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key());
         byte[] data = cipher.doFinal(array.toString().getBytes("UTF-8"));
-        preferences.edit().putString("nonce", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
-                .putString("data", Base64.encodeToString(data, Base64.NO_WRAP)).apply();
+        return preferences.edit().putString("nonce", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
+                .putString("data", Base64.encodeToString(data, Base64.NO_WRAP));
     }
 }

@@ -74,7 +74,7 @@ public class LiveCameraTest {
                 return null;
             });
             call.start();
-            await(() -> call.sending && received.get() > 0);
+            await(() -> call.sendingCount() > 0 && received.get() > 0);
             Tapo first = channel.get();
             call.pause();
             int pausedAt = received.get();
@@ -82,23 +82,62 @@ public class LiveCameraTest {
             assertTrue("Listening stalled during pause", received.get() - pausedAt > 24000);
             long start = System.nanoTime();
             call.start();
-            await(() -> call.sending);
+            await(() -> call.sendingCount() > 0);
             report("Resumed talk", start);
             assertSame(first, channel.get());
             Thread.sleep(1200);
             start = System.nanoTime();
             first.close();
-            await(() -> channel.get() != first && call.sending);
+            await(() -> channel.get() != first && call.sendingCount() > 0);
             report("Recovered after connection loss", start);
             int before = received.get();
             Thread.sleep(3000);
-            assertTrue(call.sending);
+            assertTrue(call.sendingCount() > 0);
             assertTrue(received.get() - before > 8000);
             assertNull(failure.get());
             if (playback.isDone()) playback.get();
         } finally {
             executor.shutdownNow();
             assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    @Test(timeout = 20000) public void groupTalkWithTwoCameras() throws Exception {
+        Camera first = configuredCamera();
+        String other = System.getenv("INTAPOCOM_SECOND_HOST");
+        assumeTrue(other != null && !other.isEmpty());
+        Camera second = new Camera("other", "Other", other, first.password);
+        AtomicInteger microphones = new AtomicInteger();
+        AtomicReference<String> failure = new AtomicReference<>();
+        TalkSession.Factory factory = new TalkSession.Factory() {
+            public TalkSession.Transport connect() { return new Tapo(); }
+            public TalkSession.Source microphone() {
+                microphones.incrementAndGet();
+                return new TalkSession.Source() {
+                    public short[] read() throws java.io.IOException {
+                        try { Thread.sleep(20); } catch (InterruptedException stopped) { throw new java.io.IOException(); }
+                        return new short[TalkPackets.SAMPLES];
+                    }
+                    public void close() {}
+                };
+            }
+        };
+        try (TalkSession call = new TalkSession(java.util.List.of(first, second), factory, new EchoControl(),
+                (session, error) -> failure.set(error))) {
+            long start = System.nanoTime();
+            call.start();
+            await(() -> call.sendingCount() == 2);
+            report("Both transmitters live", start);
+            Thread.sleep(1000);
+            assertEquals(2, call.sendingCount());
+            assertEquals(1, microphones.get());
+            call.pause();
+            Thread.sleep(500);
+            assertEquals(0, call.sendingCount());
+            call.start();
+            await(() -> call.sendingCount() == 2);
+            assertEquals(2, microphones.get());
+            assertNull(failure.get());
         }
     }
 
