@@ -4,9 +4,30 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 <img src="docs/intercom.png" width="280" alt="Push-to-talk controls"> <img src="docs/open-line.png" width="280" alt="Hands-free line controls">
 
-[Download signed APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-release.apk)
+[Phone APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-release.apk) · [Watch APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-wear-release.apk)
 
-## Use
+## Pixel Watch and Wear OS
+
+<img src="docs/watch-menu.png" width="205" alt="Round watch camera list"> <img src="docs/watch-call.png" width="205" alt="Watch push to talk">
+
+Install `intapocom-release.apk` on your phone and `intapocom-wear-release.apk` on your watch. Use matching signed builds from 1.3 onward for settings transfer. The watch app uses Wear OS 3 or later and talks directly to cameras over Wi-Fi. Connect the watch to the camera network. The phone does not relay audio.
+
+1. Open **Receive from phone** on the watch. Keep the screen open.
+2. On the paired phone, tap the pencil, then **Send to watch**. Choose the watch if prompted and enter the eight-digit code shown on its screen. The code expires after two minutes or three incorrect attempts.
+3. Review the camera list on the watch and choose **Restore** to replace its settings. This is a one-time copy. Repeat after changing phone settings. The app encrypts the settings before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
+4. Choose a room, or **Group talk** for multiple rooms. Hold the talk button, then release to keep listening. Tap the room name to return. Use **Mode** below the rooms for hands-free calls. **Stop all** ends audio. Scroll with the crown or a swipe.
+
+For manual setup, choose **Add camera** and enter its name, address and Tapo password. This sideloading fallback uses a masked field on a protected screen. The Wear OS lint exception for direct password entry applies only to that setup method. Prefer phone transfer. If **Waiting for Wi-Fi** persists, open **Wi-Fi settings** below the room list.
+
+For sideloading, enable wireless debugging on the watch, then use its pairing address and its separate debugging address with Android platform tools.
+
+```sh
+adb pair WATCH_IP:PAIR_PORT
+adb connect WATCH_IP:DEBUG_PORT
+adb -s WATCH_IP:DEBUG_PORT install -r intapocom-wear-release.apk
+```
+
+## Phone controls
 
 1. Connect your phone to the same network as the cameras. Tap **Add camera** below the tiles (use the pencil first if you already have cameras), enter a name, local IP or hostname and the Tapo account password. The app uses the device’s admin login automatically.
 2. Tap **Test & save**. The app checks the login directly with the camera before storing changes. An incorrect password or unreachable camera leaves the saved settings unchanged. When editing, leave the password blank to reuse the current one for the same address.
@@ -74,7 +95,7 @@ The standard tests exercise audio packets, codecs and Android controls. The opti
 To run it, keep a private Java properties file outside the repository with ip and password entries. Pass its absolute path only for this command. Optionally set `INTAPOCOM_SECOND_HOST` to a second test camera with the same password for simultaneous silent talk tests.
 
 ```sh
-INTAPOCOM_TEST_CAMERA=/absolute/path/to/.secret ./gradlew testDebugUnitTest --tests dev.intapocom.LiveCameraTest --rerun-tasks
+INTAPOCOM_TEST_CAMERA=/absolute/path/to/.secret ./gradlew :app:testDebugUnitTest --tests dev.intapocom.LiveCameraTest --rerun-tasks
 ```
 
 ## Release signing
@@ -85,9 +106,9 @@ For local signing, copy `keystore.properties.example` to `keystore.properties` a
 ./gradlew assembleRelease -PkeystoreProperties=/absolute/path/to/keystore.properties
 ```
 
-With a signing configuration, the installable APK is `app/build/outputs/apk/release/app-release.apk`. Without it, Gradle produces an unsigned APK.
+With a signing configuration, the signed files are `app/build/outputs/apk/release/app-release.apk` and `wear/build/outputs/apk/release/wear-release.apk`. Without signing properties Gradle produces unsigned files.
 
-In GitHub Actions, run **Android APK** for a debug artifact. Select **Sign with the Android release key** or push a `v*` tag for a signed release artifact. Pull requests run the tests and lint with a debug APK. Pushing a `v*` tag also publishes the signed APK to the corresponding GitHub Release. Manual builds stay in Actions. Set the following repository secrets before requesting a release. The workflow fails if a signing value is missing.
+In GitHub Actions, run **Android APK** for a debug artifact. Select **Sign with the Android release key** or push a `v*` tag for a signed release artifact. Pull requests run the tests and lint with a debug APK. Pushing a `v*` tag also publishes both signed APKs to the corresponding GitHub Release. Tags with a hyphen are marked as prereleases. Manual builds stay in Actions. Set the following repository secrets before requesting a release. The workflow fails if a signing value is missing.
 
 | Secret | Value |
 | --- | --- |
@@ -100,4 +121,4 @@ Use the same signing certificate for all updates to an installed build. Switchin
 
 ## Credits
 
-[Lucide Static](https://lucide.dev/guide/packages/lucide-static) 1.91.0 provides the offline icon font and name table. The [Lucide and Feather license notices](app/src/main/assets/LUCIDE-LICENSE.txt) ship with the APK.
+[Lucide Static](https://lucide.dev/guide/packages/lucide-static) 1.91.0 provides the offline icon font and name table. The [Lucide and Feather license notices](shared/assets/LUCIDE-LICENSE.txt) ship with the APK.

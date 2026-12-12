@@ -19,6 +19,8 @@ import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 final class Backup {
+    static final String WATCH_PATH = "/intapocom/settings/v1";
+    static final int MESSAGE_LIMIT = 90_000;
     record Settings(List<Camera> cameras, TileStyle.Meter meter, boolean openLine) {}
 
     // Format v1 fixes the work factor and sizes. Never take KDF parameters from an untrusted file.
