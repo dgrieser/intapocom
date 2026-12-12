@@ -34,9 +34,14 @@ jobs:
           path="org/robolectric/android-all-instrumented/$version/$jar"
           mkdir -p "$RUNNER_TEMP/robolectric"
           cd "$RUNNER_TEMP/robolectric"
-          curl -fsSL --retry 2 --retry-max-time 30 -o "$jar" "https://repo.maven.apache.org/maven2/$path" ||
-            curl -fsSL --retry 2 -o "$jar" "https://maven-central.storage-download.googleapis.com/maven2/$path"
-          echo "33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f  $jar" | sha256sum -c
+          checksum=33c2d7cc4186d4605269d5d411fa1818972c5b30a9f70bfbbd3d430b076af52f
+          for repo in https://maven-central.storage-download.googleapis.com/maven2 https://repo.maven.apache.org/maven2 https://repo1.maven.org/maven2; do
+            if curl -fsSL --max-time 120 -o "$jar" "$repo/$path" &&
+               echo "$checksum  $jar" | sha256sum -c; then
+              exit 0
+            fi
+          done
+          exit 1
       - name: Test and build APK
         env:
           JAVA_TOOL_OPTIONS: -Drobolectric.dependency.dir=${{ runner.temp }}/robolectric
