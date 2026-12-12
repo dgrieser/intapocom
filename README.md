@@ -18,7 +18,15 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 Only one camera receives your voice at a time. Switching modes or leaving the intercom screen stops the microphone and closes any hands-free line. Background playback continues for other active listeners. **Stop all** on screen or in the notification ends all connections. Back or removing the task from Recents also ends them.
 
-**Mic live** means the app is sending audio. If the camera is busy, end any other two-way call to it. Talk retries temporary failures while you hold the button or keep a line open. After a push-to-talk release, the app discards queued speech and keeps the idle talk connection ready for up to four seconds. Listening retries network failures with delays from 250 ms to 5 seconds.
+## Audio status
+
+The status under a camera name and its level meter describe incoming sound. The footer describes what the phone is sending. Both directions use separate connections and retry independently.
+
+- **Listening** means the app is receiving camera audio. Playback follows Android media volume and the current media output. If you see the meter move but hear nothing, check media volume and whether a Bluetooth headset is selected.
+- **Waiting for camera audio** can appear briefly when the camera switches out of talk mode. If an audio timeout or refusal persists, close other camera viewers to free up a stream. An error number comes from the camera.
+- **Mic live** means the phone is sending microphone frames. **Mic quiet** means no significant input for two seconds. If this persists while speaking, check Android microphone access. **Talk busy** means the camera declined the talk request. End other two-way calls to it.
+
+Releasing push-to-talk turns off the microphone and discards queued speech. The last talk connection stays idle while the screen is active because closing it can interrupt camera audio. Switching cameras or modes, leaving the screen or pressing **Stop all** frees the talk channel for other clients. Listening retries network failures with delays from 250 ms to 5 seconds. When a camera sends a backlog, the app drops overflow to stay close to live audio.
 
 ## Media and privacy
 

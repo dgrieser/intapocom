@@ -28,6 +28,14 @@ final class Tapo implements Closeable, TalkSession.Transport {
         Rejected(String reason) { super(reason); }
     }
 
+    static final class Unavailable extends IOException {
+        final int code;
+        Unavailable(int code) {
+            super("Camera session unavailable");
+            this.code = code;
+        }
+    }
+
     private static final String BOUNDARY = "----client-stream-boundary--\r\n";
     private static final String TALK = "{\"params\":{\"talk\":{\"mode\":\"aec\"},\"method\":\"get\"},\"seq\":3,\"type\":\"request\"}";
     // C200 delivers a multiplexed transport even with video disabled. Minimize its bandwidth.
@@ -89,8 +97,10 @@ final class Tapo implements Closeable, TalkSession.Transport {
         }
         String session = params == null ? "" : params.optString("session_id", "");
         if (params == null || params.optInt("error_code", 0) != 0 || !session.matches("[a-zA-Z0-9_-]+")) {
-            throw new IOException(talk ? "Talk unavailable or busy" : "Listening unavailable");
+            throw new Unavailable(params == null ? 0 : params.optInt("error_code", 0));
         }
+        // Some C200 revisions pause delivery for several seconds when talk closes.
+        if (!talk) socket.setSoTimeout(5000);
         if (talk) {
             String prefix = BOUNDARY + "Content-Type: audio/mp2t\r\nX-If-Encrypt: 0\r\nX-Session-Id: "
                     + session + "\r\nContent-Length: ";

@@ -9,6 +9,30 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class AudioTest {
+    @Test public void speechGainBringsUpQuietSpeechWithoutClippingOrAmplifyingSilence() {
+        SpeechGain gain = new SpeechGain(6);
+        short[] quiet = new short[160];
+        for (int i = 0; i < 30; i++) {
+            Arrays.fill(quiet, (short) 400);
+            assertEquals(400, gain.apply(quiet, 8000));
+        }
+        assertEquals(2400, quiet[159]);
+        short[] loud = {Short.MIN_VALUE, Short.MAX_VALUE, -8, 8, 0};
+        assertEquals(32768, gain.apply(loud, 8000));
+        assertEquals(-26000, loud[0]);
+        assertEquals(25999, loud[1]);
+        assertArrayEquals(new short[]{-8,8,0}, Arrays.copyOfRange(loud, 2, 5));
+    }
+
+    @Test public void distinguishesPlaybackDirectionFromTalkWhenRetrying() {
+        assertEquals("Audio timed out · retrying", IntercomService.Receiver.receiveError(
+                new java.net.SocketTimeoutException()));
+        assertEquals("Audio refused (-3) · retrying", IntercomService.Receiver.receiveError(
+                new Tapo.Unavailable(-3)));
+        assertEquals("Audio decryption failed · retrying", IntercomService.Receiver.receiveError(
+                new javax.crypto.BadPaddingException()));
+    }
+
     @Test public void g711Vectors() {
         assertEquals(8, G711.decodeA((byte) 0xd5));
         assertEquals(-8, G711.decodeA((byte) 0x55));

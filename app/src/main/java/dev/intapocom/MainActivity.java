@@ -55,11 +55,13 @@ public final class MainActivity extends Activity {
     private IntercomService service;
     private LinearLayout list;
     private TextView summary;
+    private AudioManager audioManager;
+    private long nextVolumeCheck;
+    private boolean muted;
     private Button stop;
     private TalkSession talk;
     private TalkSession.Factory audio = TalkSession.ANDROID;
     private Panel owner;
-    private final Runnable expireTalk = this::stopTalk;
     private boolean openLine;
     private LinearLayout modes;
     private Button pushMode, lineMode;
@@ -84,6 +86,7 @@ public final class MainActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
+        audioManager = getSystemService(AudioManager.class);
         store = new CameraStore(this);
         try {
             cameras = store.load();
@@ -177,7 +180,6 @@ public final class MainActivity extends Activity {
                     .setNegativeButton("Cancel", null).show();
             return;
         }
-        list.removeCallbacks(expireTalk);
         if (owner != panel) {
             stopTalk();
             owner = panel;
@@ -196,15 +198,15 @@ public final class MainActivity extends Activity {
 
     private void release() {
         if (talk == null || openLine) return;
+        // Closing the talk socket interrupts incoming audio on some C200 firmware.
+        // Leave it idle until the user switches camera, exits or stops listening.
         talk.pause();
         held = null;
-        list.postDelayed(expireTalk, 4000);
         refresh();
     }
 
     private void stopTalk() {
         if (talk == null) return;
-        list.removeCallbacks(expireTalk);
         talk.close();
         talk = null;
         held = null;
@@ -234,13 +236,17 @@ public final class MainActivity extends Activity {
         int count = service == null ? 0 : service.count();
         String text = count == 0 ? "Ready to listen" : count + (count == 1 ? " camera active" : " cameras active");
         if (held != null) {
-            String state = talk.sending ? "Mic live" : (talk.retrying ? "Reconnecting mic" : "Connecting mic");
+            String state = talk.micStatus();
             text = state + " · " + held.camera.name;
         }
         summary.setTextColor(held == null ? MUTED : 0xffffca76);
         if (!text.contentEquals(summary.getText())) summary.setText(text);
         stop.setEnabled(count > 0);
         stop.setAlpha(count > 0 ? 1f : .45f);
+        if (count > 0 && System.nanoTime() >= nextVolumeCheck) {
+            muted = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0;
+            nextVolumeCheck = System.nanoTime() + 500_000_000L;
+        }
         for (Panel panel : panels) panel.update();
     }
 
@@ -423,10 +429,11 @@ public final class MainActivity extends Activity {
 
         void update() {
             IntercomService.Receiver receiver = service == null ? null : service.receiver(camera.id);
-            String text = receiver == null ? "Standby" : receiver.status;
+            String text = receiver == null ? "Standby" : receiver.listeningStatus();
+            if (receiver != null && receiver.live && muted) text = "Phone media muted";
             if (!text.contentEquals(state.getText())) state.setText(text);
             boolean live = receiver != null && receiver.live;
-            state.setTextColor(live ? MINT : MUTED);
+            state.setTextColor(live ? (muted ? CORAL : MINT) : MUTED);
             meter.level(live ? receiver.level : -1);
             ptt.setEnabled(service != null);
             if (pressed != (held == this)) {
@@ -437,7 +444,7 @@ public final class MainActivity extends Activity {
             String caption;
             if (openLine) caption = pressed ? "Close line" : "Open line";
             else if (!pressed) caption = "Hold to talk";
-            else caption = talk.sending ? "Talking…" : (talk.retrying ? "Reconnecting…" : "Connecting…");
+            else caption = talk.sending ? "Talking…" : (talk.retrying ? "Retrying talk…" : "Connecting…");
             if (!caption.contentEquals(ptt.getText())) ptt.setText(caption);
         }
     }
@@ -447,7 +454,7 @@ public final class MainActivity extends Activity {
         int bars = -1;
         Meter() { super(MainActivity.this); }
         void level(int peak) {
-            int value = peak < 0 ? -1 : Math.min(7, (int) Math.sqrt(peak / 180.0));
+            int value = peak < 0 ? -1 : Math.min(7, (int) Math.sqrt(peak / 48.0));
             if (value != bars) { bars = value; invalidate(); }
         }
         @Override protected void onDraw(android.graphics.Canvas canvas) {

@@ -8,6 +8,7 @@ import android.media.audiofx.AcousticEchoCanceler;
 
 import java.io.IOException;
 import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiConsumer;
 
 // One sender per camera. A press owns the microphone, never the network connection.
@@ -48,6 +49,17 @@ final class TalkSession implements AutoCloseable {
     private long sequence;
     volatile boolean sending;
     volatile boolean retrying;
+    private volatile long lastVoice;
+    private volatile long lastFrame;
+    private volatile String retryMessage = "Retrying talk";
+
+    String micStatus() {
+        if (!sending) return retrying ? retryMessage : "Connecting mic";
+        long now = System.nanoTime();
+        if (now - lastFrame > 1_500_000_000L) return "Mic stalled";
+        if (now - lastVoice > 2_000_000_000L) return "Mic quiet";
+        return "Mic live";
+    }
 
     TalkSession(Camera camera, Factory factory, BiConsumer<TalkSession, String> failure) {
         this.camera = camera;
@@ -57,6 +69,7 @@ final class TalkSession implements AutoCloseable {
 
     synchronized void start() {
         if (closed || active != 0) return;
+        lastVoice = lastFrame = System.nanoTime();
         active = ++sequence;
         if (sequence == 1) {
             sender.start();
@@ -82,9 +95,12 @@ final class TalkSession implements AutoCloseable {
                 long press = awaitPress();
                 if (closed) return;
                 try (Source mic = factory.microphone()) {
+                    SpeechGain gain = new SpeechGain(3);
                     while (active == press) {
                         Frame frame = new Frame(press, mic.read());
                         if (active != press) break;
+                        lastFrame = System.nanoTime();
+                        if (gain.apply(frame.samples, 8000) > 80) lastVoice = lastFrame;
                         // Socket read timeouts do not cover blocked writes on a lost Wi-Fi link.
                         long since = writeStarted;
                         Transport transport = current;
@@ -115,10 +131,16 @@ final class TalkSession implements AutoCloseable {
                     current = transport;
                     if (closed) return;
                     transport.open(camera, true);
+                    long lastWrite = 0;
                     while (!closed) {
                         Frame frame = pending.take();
                         if (frame.press != active) continue;
-                        writeStarted = System.nanoTime();
+                        // Authentication can leave a burst of speech queued. Pace the backlog
+                        // so the camera gets a steady stream and can catch up to real time.
+                        long wait = 16_000_000L - (System.nanoTime() - lastWrite);
+                        if (lastWrite != 0 && wait > 0) TimeUnit.NANOSECONDS.sleep(wait);
+                        if (closed || frame.press != active) continue;
+                        lastWrite = writeStarted = System.nanoTime();
                         try {
                             transport.send(frame.samples);
                         } finally {
@@ -136,6 +158,7 @@ final class TalkSession implements AutoCloseable {
                 } catch (Exception e) {
                     if (closed) return;
                     sending = false;
+                    retryMessage = e instanceof Tapo.Unavailable ? "Talk busy · retrying" : "Talk lost · retrying";
                     retrying = true;
                     pending.clear();
                     Thread.sleep(delay);
@@ -170,12 +193,16 @@ final class TalkSession implements AutoCloseable {
         @SuppressLint("MissingPermission") // Checked by MainActivity before starting.
         Microphone() {
             int min = AudioRecord.getMinBufferSize(8000, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
-            mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_COMMUNICATION, 8000,
+            mic = new AudioRecord(MediaRecorder.AudioSource.MIC, 8000,
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(min, 3200));
             try {
-                if (AcousticEchoCanceler.isAvailable()) {
-                    echo = AcousticEchoCanceler.create(mic.getAudioSessionId());
-                    if (echo != null) echo.setEnabled(true);
+                try {
+                    if (AcousticEchoCanceler.isAvailable()) {
+                        echo = AcousticEchoCanceler.create(mic.getAudioSessionId());
+                        if (echo != null) echo.setEnabled(true);
+                    }
+                } catch (RuntimeException unavailable) {
+                    // Echo cancellation is optional on devices with limited audio effects.
                 }
                 mic.startRecording();
                 if (mic.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {

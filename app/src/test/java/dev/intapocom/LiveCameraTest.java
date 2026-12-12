@@ -70,7 +70,9 @@ public class LiveCameraTest {
             await(() -> call.sending && received.get() > 0);
             Tapo first = channel.get();
             call.pause();
-            Thread.sleep(350);
+            int pausedAt = received.get();
+            Thread.sleep(5100);
+            assertTrue("Listening stalled during pause", received.get() - pausedAt > 24000);
             long start = System.nanoTime();
             call.start();
             await(() -> call.sending);

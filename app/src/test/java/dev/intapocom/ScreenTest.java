@@ -99,6 +99,29 @@ public class ScreenTest {
         }
     }
 
+    @Test public void pushToTalkRetainsIdleConnectionOnlyWhileVisible() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            View hall = find(root, "Hold to talk to Hall");
+            touch(hall, MotionEvent.ACTION_DOWN);
+            TalkSession session = ReflectionHelpers.getField(activity, "talk");
+            assertNotNull(session);
+            touch(hall, MotionEvent.ACTION_UP);
+            shadowOf(Looper.getMainLooper()).idleFor(8, TimeUnit.SECONDS);
+            assertSame(session, ReflectionHelpers.getField(activity, "talk"));
+            assertNull(ReflectionHelpers.getField(activity, "held"));
+            touch(hall, MotionEvent.ACTION_DOWN);
+            assertSame(session, ReflectionHelpers.getField(activity, "talk"));
+            touch(hall, MotionEvent.ACTION_UP);
+            activity.onWindowFocusChanged(false);
+            assertNull(ReflectionHelpers.getField(activity, "talk"));
+            assertEquals(1, service.count());
+        }
+    }
+
     @Test public void independentButtonsAndGlobalStop() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {

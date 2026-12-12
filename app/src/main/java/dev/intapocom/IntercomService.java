@@ -104,7 +104,10 @@ public final class IntercomService extends Service {
         private final Thread worker = new Thread(this, "tapo-listen");
         volatile boolean live;
         volatile boolean retryable;
-        volatile String status = "Connecting…";
+        volatile String status = "Connecting audio…";
+        private final SpeechGain gain = new SpeechGain(6);
+        private long retryPlaybackAt;
+        private volatile long lastSampleAt;
         volatile int level;
         private AudioTrack output;
         private int rate;
@@ -133,14 +136,11 @@ public final class IntercomService extends Service {
                 } catch (Exception e) {
                     if (live) delay = 250;
                     retryable = true;
-                    status = "Reconnecting…";
+                    status = receiveError(e);
                 } finally {
                     live = false;
                     level = 0;
-                    if (output != null) {
-                        output.release();
-                        output = null;
-                    }
+                    releaseOutput();
                 }
                 if (cancelled) return;
                 try { Thread.sleep(delay); } catch (InterruptedException stopped) { return; }
@@ -148,28 +148,69 @@ public final class IntercomService extends Service {
             }
         }
 
+        static String receiveError(Exception e) {
+            if (e instanceof Tapo.Unavailable busy) {
+                return busy.code == 0 ? "Camera audio busy · retrying" : "Audio refused (" + busy.code + ") · retrying";
+            }
+            if (e instanceof java.net.SocketTimeoutException) return "Audio timed out · retrying";
+            if (e instanceof java.security.GeneralSecurityException) return "Audio decryption failed · retrying";
+            if (e instanceof java.net.UnknownHostException || e instanceof java.net.ConnectException
+                    || e instanceof java.net.NoRouteToHostException) return "Camera unreachable · retrying";
+            if (e instanceof java.net.SocketException || e instanceof java.io.EOFException) {
+                return "Audio disconnected · retrying";
+            }
+            return "Audio stream error · retrying";
+        }
+
+        String listeningStatus() {
+            if (live && System.nanoTime() - lastSampleAt > 1_000_000_000L) return "Waiting for camera audio…";
+            return status;
+        }
+
+        private void releaseOutput() {
+            AudioTrack track = output;
+            output = null;
+            if (track != null) track.release();
+        }
+
+        private void startOutput(int sampleRate) {
+            releaseOutput();
+            rate = sampleRate;
+            int min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
+            // Use the ordinary media mixer. Low-latency output can require a device-native sample rate.
+            output = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+                    .setAudioFormat(new AudioFormat.Builder().setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).build())
+                    .setBufferSizeInBytes(Math.max(min, rate * 2 * 160 / 1000)).build();
+            if (android.os.Build.VERSION.SDK_INT >= 31) {
+                output.setStartThresholdInFrames(rate * 60 / 1000);
+            }
+            output.play();
+        }
+
         private void play(short[] pcm, int sampleRate) throws IOException {
             if (cancelled) throw new IOException("Stopped");
-            if (output == null || rate != sampleRate) {
-                if (output != null) output.release();
-                rate = sampleRate;
-                int min = AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT);
-                output = new AudioTrack.Builder()
-                        .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                        .setAudioFormat(new AudioFormat.Builder().setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(rate).build())
-                        .setBufferSizeInBytes(Math.max(min, rate / 6))
-                        .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY).build();
-                output.play();
-                status = "Listening";
-                retryable = false;
+            lastSampleAt = System.nanoTime();
+            retryable = false;
+            level = Math.max(gain.apply(pcm, sampleRate), level * 9 / 10);
+            if (lastSampleAt < retryPlaybackAt) return;
+            try {
+                if (output == null || rate != sampleRate) startOutput(sampleRate);
+                // The device can deliver a backlog in a burst after talk closes. Let
+                // AudioTrack keep its already queued speech, and skip only the overflow.
+                int written = output.write(pcm, 0, pcm.length, AudioTrack.WRITE_NON_BLOCKING);
+                if (written < 0) throw new IllegalStateException("Output failed");
                 live = true;
+                status = "Listening";
+            } catch (RuntimeException e) {
+                // A failed phone audio route must not tear down the camera connection.
+                live = false;
+                status = "Phone playback failed · retrying";
+                retryPlaybackAt = System.nanoTime() + 750_000_000L;
+                releaseOutput();
             }
-            int peak = 0;
-            for (short sample : pcm) peak = Math.max(peak, Math.abs((int) sample));
-            level = Math.max(peak, level * 9 / 10);
-            if (output.write(pcm, 0, pcm.length) != pcm.length) throw new IOException("Playback failed");
         }
     }
 }
