@@ -294,7 +294,7 @@ public final class MainActivity extends IntercomActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_SECURE);
         text("Watch code", 15, WHITE);
         TextView code = text("Connecting…", 22, MINT);
-        TextView instructions = text("On your phone, tap the pencil, then Send to watch.", 13, MUTED);
+        TextView instructions = text("On your phone, tap the pencil, then Watch.", 13, MUTED);
         action("Cancel", this::home);
         receiving = new WatchReceive(this, code, instructions, this::review);
         receiving.start();

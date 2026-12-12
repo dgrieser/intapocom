@@ -81,10 +81,15 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private void setTools(boolean edit, boolean select) {
+        setTools(edit, select, null);
+    }
+
+    private void setTools(boolean edit, boolean select, Camera first) {
         endLine();
         editing = edit;
         selecting = select;
         selection.clear();
+        if (first != null) selection.add(first);
         rebuild();
     }
 
@@ -207,7 +212,7 @@ public final class MainActivity extends IntercomActivity {
             TextView title = label("Intapocom", 24, WHITE, true);
             pad(title, 10, 0, 0, 0);
             bar.addView(title, stretch());
-            if (cameras.size() > 1) tool("layers", "Select cameras", () -> setTools(false, true));
+            if (cameras.size() > 1) tool("radio", "Select cameras", () -> setTools(false, true));
             tool("pencil", "Edit tiles", () -> setTools(true, false));
         } else {
             bar.addView(label(editing ? "Edit tiles" : "Group", 23, WHITE, true), stretch());
@@ -248,21 +253,32 @@ public final class MainActivity extends IntercomActivity {
         scroll.setOnDragListener(null);
         if (editing) {
             LinearLayout actions = row();
-            actions.addView(compact("Meter", this::chooseMeter), stretch());
-            actions.addView(new View(this), dp(8), 1);
             actions.addView(compact("Import", backups::startImport), stretch());
-            if (!cameras.isEmpty()) {
+            Button export = compact("Export", () -> backups.startExport(settings()));
+            Button watch = compact("Watch", () -> new WatchTransfer(this, settings()).choose());
+            for (Button button : new Button[]{export, watch}) {
                 actions.addView(new View(this), dp(8), 1);
-                actions.addView(compact("Export", () -> backups.startExport(
-                        new Backup.Settings(new ArrayList<>(cameras), meter, openLine))), stretch());
+                button.setEnabled(!cameras.isEmpty());
+                button.setAlpha(button.isEnabled() ? 1f : .45f);
+                actions.addView(button, stretch());
             }
-            pad(actions, 0, 0, 0, 10);
+            pad(actions, 0, 0, 0, 8);
             list.addView(actions);
-            if (!cameras.isEmpty()) {
-                list.addView(compact("Send to watch", () -> new WatchTransfer(this,
-                        new Backup.Settings(new ArrayList<>(cameras), meter, openLine)).choose()), FILL, dp(48));
-                list.addView(new View(this), 1, dp(8));
-            }
+            LinearLayout meterButton = row();
+            meterButton.setContentDescription("Meter");
+            meterButton.setFocusable(true);
+            meterButton.setBackground(ripple(CARD));
+            pad(meterButton, 16, 0, 14, 0);
+            meterButton.addView(label("Meter", 15, MINT, true), stretch());
+            TextView current = label(meterName(meter), 14, WHITE, false);
+            pad(current, 0, 0, 12, 0);
+            meterButton.addView(current);
+            if (Build.VERSION.SDK_INT >= 30) meterButton.setStateDescription(meterName(meter));
+            meterButton.addView(sample(meter), dp(84), dp(24));
+            meterButton.addView(glyphs.icon(this, "chevron-right", 18, MUTED), dp(30), dp(24));
+            meterButton.setOnClickListener(v -> chooseMeter());
+            list.addView(meterButton, FILL, dp(52));
+            list.addView(new View(this), 1, dp(8));
             hint("Tap a tile to edit. Drag its grip to reorder.");
         }
         if (cameras.isEmpty()) {
@@ -302,8 +318,13 @@ public final class MainActivity extends IntercomActivity {
                 list.addView(new View(this), 1, dp(12));
             }
             if (editing) new TileOrder(this, scroll, views, cameras, this::move);
-            else if (!selecting) hint(openLine ? "Tap to open a line. Tap again to close."
-                    : "Hold to speak. Release to keep listening.");
+            else if (!selecting) {
+                String help = openLine ? "Tap to open a line. Tap again to close."
+                        : "Hold to speak. Release to keep listening.";
+                if (cameras.size() > 1) help += openLine ? "\nLong-press a tile to select a group."
+                        : "\nLong-press the top of a tile to select a group.";
+                hint(help);
+            }
         }
         if (editing || cameras.isEmpty()) {
             Button add = button("+  Add camera", MINT, INK);
@@ -323,25 +344,44 @@ public final class MainActivity extends IntercomActivity {
         refresh();
     }
 
+    private Backup.Settings settings() {
+        return new Backup.Settings(new ArrayList<>(cameras), meter, openLine);
+    }
+
+    private String meterName(TileStyle.Meter type) {
+        return switch (type) {
+            case BARS -> "Bars";
+            case RISING -> "Rising bars";
+            case DOTS -> "Dots";
+            case LINE -> "Line";
+            case WAVE -> "Wave";
+            case SEGMENTS -> "Segments";
+            case SPLIT -> "Split";
+            case HIDDEN -> "Hidden";
+        };
+    }
+
+    private LevelMeter sample(TileStyle.Meter type) {
+        LevelMeter sample = new LevelMeter(this, type, MINT);
+        sample.preview();
+        return sample;
+    }
+
     private void chooseMeter() {
         LinearLayout choices = column();
         pad(choices, 18, 8, 18, 8);
+        ScrollView picker = new ScrollView(this);
+        picker.addView(choices);
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Volume meter")
-                .setView(choices).setNegativeButton("Cancel", null).create();
+                .setView(picker).setNegativeButton("Cancel", null).create();
         for (TileStyle.Meter type : TileStyle.Meter.values()) {
             LinearLayout item = row();
-            String name = switch (type) {
-                case BARS -> "Bars";
-                case DOTS -> "Dots";
-                case LINE -> "Line";
-                case HIDDEN -> "Hidden";
-            };
+            item.setFocusable(true);
+            item.setSelected(type == meter);
             item.setBackground(ripple(type == meter ? 0xff244745 : CARD));
             pad(item, 14, 0, 14, 0);
-            item.addView(label(name, 16, type == meter ? MINT : WHITE, true), stretch());
-            LevelMeter sample = new LevelMeter(this, type, MINT);
-            sample.level(1150);
-            item.addView(sample, dp(84), dp(32));
+            item.addView(label(meterName(type), 16, type == meter ? MINT : WHITE, true), stretch());
+            item.addView(sample(type), dp(84), dp(24));
             item.setOnClickListener(v -> {
                 meter = type;
                 store.display(type, openLine);
@@ -380,7 +420,11 @@ public final class MainActivity extends IntercomActivity {
                     if (!selection.remove(camera)) selection.add(camera);
                     refresh();
                 });
-            } else bindTalk(tile, Collections.singletonList(camera));
+            } else {
+                bindTalk(tile, Collections.singletonList(camera));
+                if (cameras.size() > 1) tile.enableGroupShortcut(openLine,
+                        () -> setTools(false, true, camera));
+            }
         }
 
         void update() {

@@ -18,6 +18,9 @@ final class TileView extends FrameLayout {
     final LevelMeter meter;
     final TextView state;
     final TextView grip;
+    private final LinearLayout content;
+    private TextView glyph;
+    private View selectionArea;
     private final GradientDrawable surface;
     private final int ink;
     private final UiActivity ui;
@@ -35,13 +38,14 @@ final class TileView extends FrameLayout {
         setMinimumHeight(ui.dp(174));
         setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
-        LinearLayout content = ui.column();
+        content = ui.column();
         content.setGravity(Gravity.CENTER);
         content.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ui.pad(content, 9, edit ? 32 : 20, 9, 20);
         if (style.display() != TileStyle.Display.TITLE) {
             int size = style.display() == TileStyle.Display.GLYPH ? 50 : 36;
-            content.addView(ui.glyphs.icon(ui, style.glyph(), size, ink), FILL, ui.dp(size + 6));
+            glyph = ui.glyphs.icon(ui, style.glyph(), size, ink);
+            content.addView(glyph, FILL, ui.dp(size + 6));
         }
         if (style.display() != TileStyle.Display.GLYPH) {
             TextView title = ui.label(name, style.display() == TileStyle.Display.TITLE ? 22 : 18, ink, true);
@@ -72,6 +76,27 @@ final class TileView extends FrameLayout {
             grip.setBackground(ui.ripple(0x14000000));
             addView(grip, new LayoutParams(ui.dp(48), ui.dp(48), Gravity.TOP | Gravity.END));
         } else grip = null;
+    }
+
+    void enableGroupShortcut(boolean openLine, Runnable select) {
+        setOnLongClickListener(v -> {
+            select.run();
+            return true;
+        });
+        if (openLine) return;
+        // Keep this whole gesture off the push-to-talk listener, including
+        // ACTION_DOWN. No microphone or camera is opened while waiting.
+        selectionArea = new View(ui);
+        selectionArea.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        selectionArea.setOnLongClickListener(v -> performLongClick());
+        addView(selectionArea, new LayoutParams(FILL, ui.dp(48)));
+    }
+
+    @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+        super.onLayout(changed, left, top, right, bottom);
+        if (selectionArea == null) return;
+        int edge = glyph == null ? ui.dp(48) : content.getTop() + glyph.getBottom();
+        selectionArea.layout(0, 0, getWidth(), Math.max(ui.dp(48), edge));
     }
 
     void update(String status, boolean talking, boolean listening, int peak) {

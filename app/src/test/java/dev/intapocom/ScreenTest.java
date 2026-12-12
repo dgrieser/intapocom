@@ -214,8 +214,85 @@ public class ScreenTest {
         }
     }
 
+    @Test public void tileLongPressPreselectsWithoutOpeningTheMicrophone() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            var main = shadowOf(Looper.getMainLooper());
+            for (boolean open : new boolean[]{false, true}) {
+                if (open) find(root, "Open line").performClick();
+                main.idle();
+                View tile = find(root, open ? "Open line to Desk" : "Hold to talk to Desk");
+                float y = tile.getHeight() * (open ? .8f : .32f);
+                touchAt(tile, MotionEvent.ACTION_DOWN, y);
+                assertNull(activity.held);
+                main.idleFor(android.view.ViewConfiguration.getLongPressTimeout() + 200, TimeUnit.MILLISECONDS);
+                touchAt(tile, MotionEvent.ACTION_UP, y);
+                main.idle();
+                assertNotNull(find(root, "Deselect Desk"));
+                assertNotNull(find(root, "Select Hall"));
+                assertNotNull(find(root, "1 selected"));
+                assertNull(activity.talk);
+                assertEquals(0, service.count());
+                find(root, "Done").performClick();
+            }
+        }
+    }
+
+    @Test public void topCancelCannotTransmitAndLongTalkDoesNotSelect() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            var main = shadowOf(Looper.getMainLooper());
+            main.idle();
+            View tile = find(root, "Hold to talk to Hall");
+            touchAt(tile, MotionEvent.ACTION_DOWN, 3);
+            touchAt(tile, MotionEvent.ACTION_CANCEL, 3);
+            main.idleFor(900, TimeUnit.MILLISECONDS);
+            assertNull(activity.talk);
+            assertEquals(0, service.count());
+            touch(tile, MotionEvent.ACTION_DOWN);
+            assertSame(tile, activity.held);
+            main.idleFor(900, TimeUnit.MILLISECONDS);
+            assertSame(tile, activity.held);
+            assertNull(find(root, "Deselect Hall"));
+            touch(tile, MotionEvent.ACTION_UP);
+            assertNull(activity.held);
+            assertEquals(1, service.count());
+        }
+    }
+
+    @Test public void meterButtonAndPickerShareCurrentStyle() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            find(root, "Edit tiles").performClick();
+            assertSame(find(root, "Import").getParent(), find(root, "Watch").getParent());
+            assertSame(find(root, "Export").getParent(), find(root, "Watch").getParent());
+            find(root, "Meter").performClick();
+            var choices = ShadowAlertDialog.getLatestDialog().getWindow().getDecorView();
+            for (String name : new String[]{"Bars", "Rising bars", "Dots", "Line", "Wave", "Segments", "Split", "Hidden"}) {
+                assertNotNull(find(choices, name));
+            }
+            ((View) find(choices, "Rising bars").getParent()).performClick();
+            assertNotNull(find(root, "Rising bars"));
+            assertEquals(TileStyle.Meter.RISING, activity.store.meter());
+            assertEquals(0, service.count());
+        }
+    }
+
     private static void touch(View view, int action) {
-        MotionEvent event = MotionEvent.obtain(0, 0, action, 1, 1, 0);
+        touchAt(view, action, view.getHeight() * .75f);
+    }
+
+    private static void touchAt(View view, int action, float y) {
+        long now = android.os.SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, view.getWidth() * .5f, y, 0);
         view.dispatchTouchEvent(event);
         event.recycle();
     }

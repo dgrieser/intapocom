@@ -75,7 +75,7 @@ final class Appearance {
     private void render() {
         preview.removeAllViews();
         TileView tile = new TileView(ui, name, style, meter, false);
-        tile.meter.level(950);
+        tile.meter.preview();
         tile.setContentDescription(name);
         preview.addView(tile, ui.dp(170), WRAP);
         choices.removeAllViews();
