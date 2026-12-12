@@ -43,6 +43,12 @@ public final class MainActivity extends Activity {
     private static final int MINT = 0xff64e7c3, INK = 0xff092921, WHITE = 0xfff0f5fc;
     private static final int CARD = 0xff19232f, MUTED = 0xffa4b4c6, CORAL = 0xffff968a;
     private static final int FILL = -1, WRAP = -2;
+    interface LoginCheck {
+        void verify(Tapo connection, Camera camera) throws Exception;
+    }
+
+    private LoginCheck login = Tapo::checkLogin;
+    private Tapo checking;
     private CameraStore store;
     private List<Camera> cameras = new ArrayList<>();
     private final List<Panel> panels = new ArrayList<>();
@@ -50,7 +56,13 @@ public final class MainActivity extends Activity {
     private LinearLayout list;
     private TextView summary;
     private Button stop;
-    private PushToTalk talk;
+    private TalkSession talk;
+    private TalkSession.Factory audio = TalkSession.ANDROID;
+    private Panel owner;
+    private final Runnable expireTalk = this::stopTalk;
+    private boolean openLine;
+    private LinearLayout modes;
+    private Button pushMode, lineMode;
     private Panel held;
     private boolean bound;
     private boolean visible;
@@ -58,13 +70,13 @@ public final class MainActivity extends Activity {
     private final ServiceConnection binding = new ServiceConnection() {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             service = ((IntercomService.LocalBinder) binder).service();
-            service.onStopAll = MainActivity.this::release;
+            service.onStopAll = MainActivity.this::stopTalk;
             refresh();
         }
 
         @Override public void onServiceDisconnected(ComponentName name) {
             service = null;
-            release();
+            stopTalk();
             refresh();
         }
     };
@@ -84,6 +96,7 @@ public final class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) {
             getOnBackInvokedDispatcher().registerOnBackInvokedCallback(0, this::finish);
         }
+        openLine = getPreferences(MODE_PRIVATE).getBoolean("openLine", false);
         buildScreen();
         bound = bindService(new Intent(this, IntercomService.class), binding, BIND_AUTO_CREATE);
         if (!cameras.isEmpty() && !hasMic() && !getPreferences(MODE_PRIVATE).getBoolean("asked", false)) {
@@ -104,16 +117,17 @@ public final class MainActivity extends Activity {
     @Override protected void onPause() {
         visible = false;
         if (list != null) list.removeCallbacks(ticker);
-        release();
+        endLine();
         super.onPause();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused) release();
+        if (!focused) endLine();
     }
 
     @Override protected void onDestroy() {
+        cancelCheck();
         if (service != null) {
             service.onStopAll = null;
             if (isFinishing()) service.stopAll();
@@ -137,35 +151,75 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void setMode(boolean line) {
+        if (openLine == line) return;
+        endLine();
+        openLine = line;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("openLine", line).apply();
+        rebuild();
+    }
+
+    private void toggle(Panel panel) {
+        boolean closing = held == panel;
+        endLine();
+        if (!closing) press(panel);
+    }
+
     private void press(Panel panel) {
         if (held != null || service == null || !visible) return;
-        service.listen(panel.camera);
         if (!hasMic()) {
+            if (!openLine) service.listen(panel.camera);
             if (shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) permissions();
             else new AlertDialog.Builder(this).setTitle("Allow microphone access")
-                    .setMessage("Listening is on. Allow microphone access to speak, then hold the button again.")
+                    .setMessage("Allow microphone access to speak, then try again.")
                     .setPositiveButton("Open settings", (d, w) -> startActivity(new Intent(
                             Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))))
-                    .setNegativeButton("Listen only", null).show();
+                    .setNegativeButton("Cancel", null).show();
             return;
         }
+        list.removeCallbacks(expireTalk);
+        if (owner != panel) {
+            stopTalk();
+            owner = panel;
+            talk = new TalkSession(panel.camera, audio, (session, error) -> runOnUiThread(() -> {
+                if (talk != session) return;
+                endLine();
+                Toast.makeText(this, error, Toast.LENGTH_LONG).show();
+            }));
+        }
         held = panel;
-        PushToTalk session = new PushToTalk();
-        talk = session;
-        session.start(panel.camera, error -> runOnUiThread(() -> {
-            if (session != talk) return;
-            release();
-            Toast.makeText(this, error, Toast.LENGTH_LONG).show();
-        }));
+        service.listen(panel.camera);
+        if (openLine) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        talk.start();
         refresh();
     }
 
     private void release() {
+        if (talk == null || openLine) return;
+        talk.pause();
+        held = null;
+        list.postDelayed(expireTalk, 4000);
+        refresh();
+    }
+
+    private void stopTalk() {
         if (talk == null) return;
-        talk.stop();
+        list.removeCallbacks(expireTalk);
+        talk.close();
         talk = null;
         held = null;
+        owner = null;
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         refresh();
+    }
+
+    private void endLine() {
+        Panel previous = held;
+        stopTalk();
+        if (openLine && previous != null && service != null) {
+            service.forget(previous.camera.id);
+            refresh();
+        }
     }
 
     private final Runnable ticker = new Runnable() {
@@ -179,6 +233,11 @@ public final class MainActivity extends Activity {
     private void refresh() {
         int count = service == null ? 0 : service.count();
         String text = count == 0 ? "Ready to listen" : count + (count == 1 ? " camera active" : " cameras active");
+        if (held != null) {
+            String state = talk.sending ? "Mic live" : (talk.retrying ? "Reconnecting mic" : "Connecting mic");
+            text = state + " · " + held.camera.name;
+        }
+        summary.setTextColor(held == null ? MUTED : 0xffffca76);
         if (!text.contentEquals(summary.getText())) summary.setText(text);
         stop.setEnabled(count > 0);
         stop.setAlpha(count > 0 ? 1f : .45f);
@@ -210,6 +269,15 @@ public final class MainActivity extends Activity {
         bar.addView(add, WRAP, dp(48));
         root.addView(bar);
 
+        modes = row();
+        modes.setBackground(shape(CARD, 18));
+        pad(modes, 4, 4, 4, 4);
+        pushMode = modeButton("Push to talk", false);
+        lineMode = modeButton("Open line", true);
+        LinearLayout.LayoutParams modeParams = new LinearLayout.LayoutParams(FILL, WRAP);
+        modeParams.setMargins(dp(18), 0, dp(18), dp(10));
+        root.addView(modes, modeParams);
+
         ScrollView scroll = new ScrollView(this);
         list = column();
         pad(list, 18, 8, 18, 8);
@@ -231,7 +299,25 @@ public final class MainActivity extends Activity {
         rebuild();
     }
 
+    private Button modeButton(String title, boolean line) {
+        Button choice = button(title, CARD, WHITE);
+        choice.setTextSize(15);
+        pad(choice, 4, 0, 4, 0);
+        choice.setOnClickListener(v -> setMode(line));
+        modes.addView(choice, new LinearLayout.LayoutParams(0, dp(48), 1));
+        return choice;
+    }
+
+    private void styleMode(Button button, boolean selected) {
+        button.setSelected(selected);
+        button.setTextColor(selected ? MINT : MUTED);
+        button.setBackground(ripple(selected ? 0xff244745 : CARD));
+    }
+
     private void rebuild() {
+        modes.setVisibility(cameras.isEmpty() ? View.GONE : View.VISIBLE);
+        styleMode(pushMode, !openLine);
+        styleMode(lineMode, openLine);
         panels.clear();
         list.removeAllViews();
         if (cameras.isEmpty()) {
@@ -245,7 +331,7 @@ public final class MainActivity extends Activity {
             TextView title = label("Your first intercom", 25, WHITE, true);
             pad(title, 0, 24, 0, 10);
             empty.addView(title);
-            TextView intro = label("Add a Tapo C200 on your Wi-Fi. Hold its button to talk. Release to keep listening.", 17, MUTED, false);
+            TextView intro = label("Add a Tapo C200 on your Wi-Fi. Hold to talk or open a hands-free line.", 17, MUTED, false);
             intro.setLineSpacing(dp(4), 1f);
             pad(intro, 0, 0, 0, 26);
             empty.addView(intro);
@@ -255,7 +341,9 @@ public final class MainActivity extends Activity {
             list.addView(empty);
         } else {
             for (Camera c : cameras) panels.add(new Panel(c));
-            TextView hint = label("Hold to speak. Release to keep listening.\nStop all ends every connection.", 14, MUTED, false);
+            TextView hint = label(openLine
+                    ? "Tap once to listen and speak hands-free.\nTap again to close the line."
+                    : "Hold to speak. Release to keep listening.\nStop all ends every connection.", 14, MUTED, false);
             hint.setGravity(Gravity.CENTER);
             hint.setLineSpacing(dp(3), 1f);
             pad(hint, 6, 8, 6, 12);
@@ -293,9 +381,9 @@ public final class MainActivity extends Activity {
             header.addView(edit, dp(48), dp(48));
             box.addView(header);
             ptt = button("Hold to talk", MINT, INK);
-            ptt.setContentDescription("Hold to talk to " + camera.name);
+            ptt.setContentDescription((openLine ? "Open line to " : "Hold to talk to ") + camera.name);
             ptt.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.mic, 0, 0, 0);
-            ptt.setOnTouchListener((v, event) -> {
+            if (!openLine) ptt.setOnTouchListener((v, event) -> {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
                         v.getParent().requestDisallowInterceptTouchEvent(true);
@@ -314,14 +402,17 @@ public final class MainActivity extends Activity {
                 }
                 return true;
             });
-            ptt.setOnKeyListener((v, key, event) -> {
+            if (!openLine) ptt.setOnKeyListener((v, key, event) -> {
                 if (key != KeyEvent.KEYCODE_ENTER && key != KeyEvent.KEYCODE_DPAD_CENTER
                         && key != KeyEvent.KEYCODE_SPACE) return false;
                 if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) press(this);
                 if (event.getAction() == KeyEvent.ACTION_UP && held == this) release();
                 return true;
             });
-            ptt.setOnClickListener(v -> { if (service != null) service.listen(camera); });
+            ptt.setOnClickListener(v -> {
+                if (openLine) toggle(this);
+                else if (service != null) service.listen(camera);
+            });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(FILL, dp(76));
             params.topMargin = dp(16);
             box.addView(ptt, params);
@@ -339,10 +430,14 @@ public final class MainActivity extends Activity {
             meter.level(live ? receiver.level : -1);
             ptt.setEnabled(service != null);
             if (pressed != (held == this)) {
-                pressed = !pressed;
+                pressed = held == this;
+                if (openLine) ptt.setContentDescription((pressed ? "Close line to " : "Open line to ") + camera.name);
                 ptt.setBackground(ripple(pressed ? 0xffffca76 : MINT));
             }
-            String caption = pressed ? (talk.sending ? "Talking…" : "Connecting…") : "Hold to talk";
+            String caption;
+            if (openLine) caption = pressed ? "Close line" : "Open line";
+            else if (!pressed) caption = "Hold to talk";
+            else caption = talk.sending ? "Talking…" : (talk.retrying ? "Reconnecting…" : "Connecting…");
             if (!caption.contentEquals(ptt.getText())) ptt.setText(caption);
         }
     }
@@ -366,8 +461,55 @@ public final class MainActivity extends Activity {
         }
     }
 
+    private void cancelCheck() {
+        if (checking != null) checking.close();
+        checking = null;
+    }
+
+    private void verifyLogin(AlertDialog dialog, Camera original, Camera camera,
+                             EditText name, EditText host, EditText pass, TextView feedback) {
+        if (checking != null) return;
+        Tapo connection = new Tapo();
+        checking = connection;
+        Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        Button remove = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        View[] controls = {name, host, pass, save, remove};
+        for (View control : controls) if (control != null) control.setEnabled(false);
+        save.setText(R.string.checking);
+        feedback.setTextColor(MINT);
+        feedback.setText(R.string.testing_login);
+        new Thread(() -> {
+            String error = null;
+            try (connection) {
+                login.verify(connection, camera);
+            } catch (Tapo.Rejected e) {
+                error = getString(R.string.login_rejected);
+            } catch (Exception e) {
+                error = getString(R.string.login_unreachable);
+            }
+            String result = error;
+            runOnUiThread(() -> {
+                if (checking != connection || !dialog.isShowing() || isFinishing() || isDestroyed()) return;
+                checking = null;
+                for (View control : controls) if (control != null) control.setEnabled(true);
+                save.setText(R.string.test_and_save);
+                if (result != null) {
+                    feedback.setTextColor(CORAL);
+                    feedback.setText(result);
+                } else if (change(original, camera)) {
+                    dialog.dismiss();
+                    Toast.makeText(this, R.string.login_saved, Toast.LENGTH_SHORT).show();
+                    if (original == null && cameras.size() == 1) permissions();
+                } else {
+                    feedback.setTextColor(CORAL);
+                    feedback.setText(R.string.login_save_failed);
+                }
+            });
+        }, "tapo-login").start();
+    }
+
     private void edit(Camera original) {
-        release();
+        endLine();
         boolean adding = original == null;
         LinearLayout form = column();
         pad(form, 24, 8, 24, 4);
@@ -380,11 +522,13 @@ public final class MainActivity extends Activity {
             name.setText(original.name);
             host.setText(original.host);
         }
-        form.addView(label("Uses Tapo’s admin login on your local network. Credentials are encrypted on this device.", 14, MUTED, false));
+        TextView feedback = label("Checks the login directly with your camera. Saves credentials encrypted on this device.", 14, MUTED, false);
+        feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        form.addView(feedback);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(form);
         AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(adding ? "Add camera" : "Edit camera")
-                .setView(scroll).setPositiveButton("Save", null).setNegativeButton("Cancel", null);
+                .setView(scroll).setPositiveButton(R.string.test_and_save, null).setNegativeButton("Cancel", null);
         if (!adding) builder.setNeutralButton("Remove", (d, w) -> new AlertDialog.Builder(this)
                 .setTitle("Remove " + original.name + "?")
                 .setMessage("This deletes the saved login and stops listening to this camera.")
@@ -392,6 +536,7 @@ public final class MainActivity extends Activity {
                 .setPositiveButton("Remove", (dialog, which) -> change(original, null)).show());
         AlertDialog dialog = builder.create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        dialog.setOnDismissListener(d -> cancelCheck());
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String title = name.getText().toString().trim();
@@ -416,10 +561,7 @@ public final class MainActivity extends Activity {
                 password = original.password;
             }
             String id = adding ? UUID.randomUUID().toString() : original.id;
-            if (change(original, new Camera(id, title, address, password))) {
-                dialog.dismiss();
-                if (adding && cameras.size() == 1) permissions();
-            }
+            verifyLogin(dialog, original, new Camera(id, title, address, password), name, host, pass, feedback);
         });
     }
 

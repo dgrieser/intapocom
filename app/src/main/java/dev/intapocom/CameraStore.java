@@ -18,7 +18,7 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-final class CameraStore {
+class CameraStore {
     private static final String ALIAS = "intapocom.cameras";
     private final SharedPreferences preferences;
 

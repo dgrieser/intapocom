@@ -2,17 +2,23 @@
 
 Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later. Connects directly over TCP port 8800, with no relay or go2rtc installation.
 
-<img src="docs/intercom.png" width="300" alt="Intercom with separate Hall and Desk talk buttons and one Stop all button">
+<img src="docs/intercom.png" width="280" alt="Push-to-talk controls"> <img src="docs/open-line.png" width="280" alt="Hands-free line controls">
 
 ## Use
 
 1. Connect your phone to the same network as the cameras. Tap **Add camera**, enter a name, local IP or hostname and the Tapo account password. The app uses the device’s admin login automatically.
-2. Allow microphone access for talk and notifications for background controls.
-3. Hold **Hold to talk** on a camera. Listening and talk connect in parallel. **Talking…** indicates that microphone frames are being sent. Release to end transmission. The microphone also stops on cancellation, loss of focus or leaving the screen.
-4. Press another camera to add it to the mix. All previously activated cameras keep playing. The phone’s media volume controls playback.
-5. Press **Stop all** on screen or in the notification. Press any camera to start again. Home keeps playback running. Back or removing the task from Recents ends it.
+2. Tap **Test & save**. The app checks the login directly with the camera before storing changes. An incorrect password or unreachable camera leaves the saved settings unchanged. When editing, leave the password blank to reuse the current one for the same address.
+3. Allow microphone access for talk and notifications for background controls.
+4. Choose **Push to talk** or **Open line**. The app remembers your choice.
 
-Use the pencil to rename, update credentials or remove a camera. If talk is busy, end any other two-way call to that camera and press again. Listening retries network failures with delays from 250 ms to 5 seconds. Check the saved password after a login rejection.
+| Mode | Start | Stop |
+| --- | --- | --- |
+| Push to talk | Hold a camera button to listen and speak. | Release to stop the microphone and keep listening. Other listeners keep playing too. |
+| Open line | Tap a camera to listen and speak hands-free. The screen stays awake. | Tap **Close line** to end both directions. Choosing another line closes the previous one. |
+
+Only one camera receives your voice at a time. Switching modes or leaving the intercom screen stops the microphone and closes any hands-free line. Background playback continues for other active listeners. **Stop all** on screen or in the notification ends all connections. Back or removing the task from Recents also ends them.
+
+**Mic live** means the app is sending audio. If the camera is busy, end any other two-way call to it. Talk retries temporary failures while you hold the button or keep a line open. After a push-to-talk release, the app discards queued speech and keeps the idle talk connection ready for up to four seconds. Listening retries network failures with delays from 250 ms to 5 seconds.
 
 ## Media and privacy
 
@@ -31,7 +37,7 @@ Use JDK 21, Android SDK platform 36, and Android build tools 35.0.0. Set ANDROID
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The standard tests exercise audio packets, codecs and Android controls. The optional camera test opens two successive listening sessions, each with two silent talk presses. It counts incoming samples during and after transmission. It cannot verify audible speaker output or echo.
+The standard tests exercise audio packets, codecs and Android controls. The optional camera tests verify login, count incoming samples during and after silent transmissions, and force a talk connection drop to check hands-free recovery. They cannot verify audible speaker output or echo.
 
 To run it, keep a private Java properties file outside the repository with ip and password entries. Pass its absolute path only for this command.
 

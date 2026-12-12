@@ -1,0 +1,9 @@
+<resources>
+    <string name="test_and_save">Test &amp; save</string>
+    <string name="checking">Checking…</string>
+    <string name="testing_login">Testing camera login…</string>
+    <string name="login_rejected">Login rejected. Check your Tapo account password.</string>
+    <string name="login_unreachable">Couldn’t connect. Check the camera address and Wi-Fi, then retry.</string>
+    <string name="login_save_failed">Login verified. Couldn’t save camera securely.</string>
+    <string name="login_saved">Login verified · Camera saved</string>
+</resources>

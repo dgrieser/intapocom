@@ -16,13 +16,87 @@ import static org.junit.Assume.assumeTrue;
 
 // Opt-in only. Does not use a microphone or write camera media to disk.
 public class LiveCameraTest {
-    @Test(timeout = 30000) public void concurrentTalkListenAndReconnect() throws Exception {
+    private Camera configuredCamera() throws Exception {
         String config = System.getenv("INTAPOCOM_TEST_CAMERA");
         assumeTrue(config != null && !config.isEmpty());
         Properties values = new Properties();
         try (Reader reader = Files.newBufferedReader(Paths.get(config))) { values.load(reader); }
-        Camera camera = new Camera("test", "Test", values.getProperty("ip"), values.getProperty("password"));
+        return new Camera("test", "Test", values.getProperty("ip"), values.getProperty("password"));
+    }
+
+    @Test(timeout = 10000) public void checksCredentialsWithoutOpeningMedia() throws Exception {
+        Camera camera = configuredCamera();
+        long start = System.nanoTime();
+        try (Tapo tapo = new Tapo()) { tapo.checkLogin(camera); }
+        report("Login verified", start);
+    }
+
+    @Test(timeout = 30000) public void concurrentTalkListenAndReconnect() throws Exception {
+        Camera camera = configuredCamera();
         for (int cycle = 0; cycle < 2; cycle++) checkCycle(camera);
+    }
+
+    @Test(timeout = 30000) public void openLineRecoversWithoutAnotherTap() throws Exception {
+        Camera camera = configuredCamera();
+        AtomicReference<Tapo> channel = new AtomicReference<>();
+        AtomicReference<String> failure = new AtomicReference<>();
+        AtomicInteger received = new AtomicInteger();
+        TalkSession.Factory factory = new TalkSession.Factory() {
+            public TalkSession.Transport connect() {
+                Tapo tapo = new Tapo();
+                channel.set(tapo);
+                return tapo;
+            }
+
+            public TalkSession.Source microphone() {
+                return new TalkSession.Source() {
+                    public short[] read() throws java.io.IOException {
+                        try { Thread.sleep(20); } catch (InterruptedException stopped) { throw new java.io.IOException(); }
+                        return new short[TalkPackets.SAMPLES];
+                    }
+                    public void close() {}
+                };
+            }
+        };
+        var executor = Executors.newSingleThreadExecutor();
+        try (TalkSession call = new TalkSession(camera, factory, (session, error) -> failure.set(error));
+             Tapo listener = new Tapo()) {
+            var playback = executor.submit(() -> {
+                listener.open(camera, false);
+                listener.listen((data, rate) -> received.addAndGet(data.length));
+                return null;
+            });
+            call.start();
+            await(() -> call.sending && received.get() > 0);
+            Tapo first = channel.get();
+            call.pause();
+            Thread.sleep(350);
+            long start = System.nanoTime();
+            call.start();
+            await(() -> call.sending);
+            report("Resumed talk", start);
+            assertSame(first, channel.get());
+            Thread.sleep(1200);
+            start = System.nanoTime();
+            first.close();
+            await(() -> channel.get() != first && call.sending);
+            report("Recovered after connection loss", start);
+            int before = received.get();
+            Thread.sleep(3000);
+            assertTrue(call.sending);
+            assertTrue(received.get() - before > 8000);
+            assertNull(failure.get());
+            if (playback.isDone()) playback.get();
+        } finally {
+            executor.shutdownNow();
+            assertTrue(executor.awaitTermination(5, TimeUnit.SECONDS));
+        }
+    }
+
+    private static void await(java.util.function.BooleanSupplier condition) throws Exception {
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(7);
+        while (!condition.getAsBoolean() && System.nanoTime() < end) Thread.sleep(10);
+        assertTrue(condition.getAsBoolean());
     }
 
     private void checkCycle(Camera camera) throws Exception {

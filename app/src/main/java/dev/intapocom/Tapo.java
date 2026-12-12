@@ -23,7 +23,7 @@ import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
-final class Tapo implements Closeable {
+final class Tapo implements Closeable, TalkSession.Transport {
     static final class Rejected extends IOException {
         Rejected(String reason) { super(reason); }
     }
@@ -39,9 +39,11 @@ final class Tapo implements Closeable {
     private byte[] audioHeader;
     private final TalkPackets packets = new TalkPackets();
 
-    void open(Camera camera, boolean talk) throws Exception {
+    private void authenticate(Camera camera, boolean talk) throws Exception {
         socket.connect(new InetSocketAddress(camera.host, 8800), 2500);
         socket.setTcpNoDelay(true);
+        // Keep stale speech from accumulating in the TCP queue on a poor link.
+        if (talk) socket.setSendBufferSize(8192);
         socket.setSoTimeout(3500);
         in = new BufferedInputStream(socket.getInputStream(), 32768);
         out = socket.getOutputStream();
@@ -66,14 +68,28 @@ final class Tapo implements Closeable {
             cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(md5(nonce + ":" + password), "AES"),
                     new IvParameterSpec(md5("admin:" + nonce)));
         }
+    }
+
+    // Only the challenge and authenticated HTTP response. No preview or talk session.
+    void checkLogin(Camera camera) throws Exception {
+        authenticate(camera, false);
+    }
+
+    @Override public void open(Camera camera, boolean talk) throws Exception {
+        authenticate(camera, talk);
         String json = talk ? TALK : LISTEN;
         write(BOUNDARY + "Content-Type: application/json\r\nContent-Length: " + json.length()
                 + "\r\n\r\n" + json + "\r\n");
-        JSONObject reply = new JSONObject(new String(body(part()), StandardCharsets.UTF_8));
-        JSONObject params = reply.optJSONObject("params");
+        JSONObject params = null;
+        for (int i = 0; i < 8; i++) {
+            JSONObject reply = new JSONObject(new String(body(part()), StandardCharsets.UTF_8));
+            if ("notification".equals(reply.optString("type"))) continue;
+            params = reply.optJSONObject("params");
+            break;
+        }
         String session = params == null ? "" : params.optString("session_id", "");
         if (params == null || params.optInt("error_code", 0) != 0 || !session.matches("[a-zA-Z0-9_-]+")) {
-            throw new Rejected(talk ? "Talk unavailable or busy" : "Listening unavailable");
+            throw new IOException(talk ? "Talk unavailable or busy" : "Listening unavailable");
         }
         if (talk) {
             String prefix = BOUNDARY + "Content-Type: audio/mp2t\r\nX-If-Encrypt: 0\r\nX-Session-Id: "
@@ -85,7 +101,7 @@ final class Tapo implements Closeable {
         }
     }
 
-    void send(short[] samples) throws IOException {
+    @Override public void send(short[] samples) throws IOException {
         byte[] frame = packets.frame(samples);
         byte[] message = new byte[audioHeader.length + frame.length];
         System.arraycopy(audioHeader, 0, message, 0, audioHeader.length);

@@ -11,6 +11,11 @@ import static org.robolectric.Shadows.shadowOf;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
+import android.widget.EditText;
+import android.os.Looper;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.List;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -35,14 +40,70 @@ public class ScreenTest {
 
     @After public void cleanup() { service.onDestroy(); }
 
+    private void configure(MainActivity activity) {
+        ReflectionHelpers.setField(activity, "audio", new TalkSessionTest.FakeAudio());
+        ReflectionHelpers.setField(activity, "cameras", java.util.Arrays.asList(
+                new Camera("a", "Hall", "127.0.0.1", "test"),
+                new Camera("b", "Desk", "127.0.0.2", "test")));
+        ReflectionHelpers.callInstanceMethod(activity, "rebuild");
+    }
+
+    @Test public void openLineTogglesSwitchesAndStops() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            find(root, "Open line").performClick();
+            View hall = find(root, "Open line to Hall");
+            View desk = find(root, "Open line to Desk");
+            hall.performClick();
+            assertSame(hall, find(root, "Close line to Hall"));
+            assertNotNull(service.receiver("a"));
+            desk.performClick();
+            assertNull(service.receiver("a"));
+            assertNotNull(service.receiver("b"));
+            assertSame(desk, find(root, "Close line to Desk"));
+            desk.performClick();
+            assertEquals(0, service.count());
+            hall.performClick();
+            find(root, "Stop all").performClick();
+            assertEquals(0, service.count());
+            assertSame(hall, find(root, "Open line to Hall"));
+            hall.performClick();
+            activity.onWindowFocusChanged(false);
+            assertEquals(0, service.count());
+            assertSame(hall, find(root, "Open line to Hall"));
+            hall.performClick();
+            find(root, "Push to talk").performClick();
+            assertEquals(0, service.count());
+            assertNotNull(find(root, "Hold to talk to Hall"));
+        }
+    }
+
+    @Test public void closingOneLinePreservesOtherListeners() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            View hall = find(root, "Hold to talk to Hall");
+            touch(hall, MotionEvent.ACTION_DOWN);
+            touch(hall, MotionEvent.ACTION_UP);
+            find(root, "Open line").performClick();
+            find(root, "Open line to Desk").performClick();
+            assertEquals(2, service.count());
+            find(root, "Close line to Desk").performClick();
+            assertEquals(1, service.count());
+            assertNotNull(service.receiver("a"));
+        }
+    }
+
     @Test public void independentButtonsAndGlobalStop() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
-            ReflectionHelpers.setField(activity, "cameras", java.util.Arrays.asList(
-                    new Camera("a", "Hall", "127.0.0.1", "test"),
-                    new Camera("b", "Desk", "127.0.0.2", "test")));
-            ReflectionHelpers.callInstanceMethod(activity, "rebuild");
+            configure(activity);
             View root = activity.getWindow().getDecorView();
             View hall = find(root, "Hold to talk to Hall");
             View desk = find(root, "Hold to talk to Desk");
@@ -72,6 +133,82 @@ public class ScreenTest {
         MotionEvent event = MotionEvent.obtain(0, 0, action, 1, 1, 0);
         view.dispatchTouchEvent(event);
         event.recycle();
+    }
+
+    @Test public void verifyBeforeAddingOrEditing() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            View root = activity.getWindow().getDecorView();
+            AtomicReference<List<Camera>> saved = new AtomicReference<>();
+            ReflectionHelpers.setField(activity, "store", new CameraStore(activity) {
+                @Override void save(List<Camera> items) { saved.set(items); }
+            });
+            ReflectionHelpers.setField(activity, "login", (MainActivity.LoginCheck) (connection, camera) -> {
+                if (!camera.password.equals("good")) throw new Tapo.Rejected("Check Tapo password");
+            });
+            find(root, "Add camera").performClick();
+            AlertDialog add = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            field(add, "Camera name").setText("Desk");
+            field(add, "Local IP or hostname").setText("desk.local");
+            field(add, "Tapo account password").setText("wrong");
+            saveAndWait(add);
+            assertTrue(add.isShowing());
+            assertNotNull(find(add.getWindow().getDecorView(), "Login rejected. Check your Tapo account password."));
+            assertNull(saved.get());
+            field(add, "Tapo account password").setText("good");
+            saveAndWait(add);
+            assertFalse(add.isShowing());
+            assertEquals("Desk", saved.get().get(0).name);
+
+            find(root, "Edit Desk").performClick();
+            AlertDialog edit = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            field(edit, "Camera name").setText("Office");
+            field(edit, "Tapo account password").setText("wrong");
+            saveAndWait(edit);
+            assertEquals("Desk", saved.get().get(0).name);
+            assertEquals("good", saved.get().get(0).password);
+            field(edit, "Tapo account password").setText("");
+            saveAndWait(edit);
+            assertFalse(edit.isShowing());
+            assertEquals("Office", saved.get().get(0).name);
+            assertEquals("good", saved.get().get(0).password);
+        }
+    }
+
+    @Test public void unreachableCameraDoesNotReplaceSavedSettings() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity activity = controller.get();
+            configure(activity);
+            View root = activity.getWindow().getDecorView();
+            ReflectionHelpers.setField(activity, "login", (MainActivity.LoginCheck) (connection, camera) -> {
+                throw new java.net.SocketTimeoutException();
+            });
+            find(root, "Edit Desk").performClick();
+            AlertDialog dialog = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            field(dialog, "Camera name").setText("New desk");
+            saveAndWait(dialog);
+            assertTrue(dialog.isShowing());
+            assertNotNull(find(dialog.getWindow().getDecorView(), activity.getString(R.string.login_unreachable)));
+            assertNotNull(find(root, "Edit Desk"));
+            dialog.dismiss();
+        }
+    }
+
+    private static EditText field(AlertDialog dialog, String label) {
+        View root = dialog.getWindow().getDecorView();
+        return root.findViewById(find(root, label).getLabelFor());
+    }
+
+    private static void saveAndWait(AlertDialog dialog) throws Exception {
+        View save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        save.performClick();
+        assertFalse(save.isEnabled());
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (!save.isEnabled() && System.nanoTime() < end) {
+            Thread.sleep(5);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertTrue(save.isEnabled());
     }
 
     @Test public void setupAndValidation() {
