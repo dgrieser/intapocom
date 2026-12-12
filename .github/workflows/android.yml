@@ -1,0 +1,61 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Sign with the Android release key
+        type: boolean
+        default: false
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RELEASE: ${{ startsWith(github.ref, 'refs/tags/') || inputs.release == true }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Test and build APK
+        run: |
+          if [[ "$RELEASE" == true ]]; then
+            ./gradlew --no-daemon testDebugUnitTest lintRelease assembleRelease
+          else
+            ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk intapocom-debug.apk
+          fi
+      - name: Sign release
+        if: env.RELEASE == 'true'
+        env:
+          SIGNINGKEY_BASE64: ${{ secrets.SIGNINGKEY_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_STORE_PASSWORD: ${{ secrets.KEY_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          : "${SIGNINGKEY_BASE64:?Missing SIGNINGKEY_BASE64}" "${KEY_ALIAS:?Missing KEY_ALIAS}"
+          : "${KEY_STORE_PASSWORD:?Missing KEY_STORE_PASSWORD}" "${KEY_PASSWORD:?Missing KEY_PASSWORD}"
+          key=$(mktemp "$RUNNER_TEMP/keystore.XXXXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$SIGNINGKEY_BASE64" | base64 --decode > "$key"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$key" --ks-key-alias "$KEY_ALIAS" \
+            --ks-pass env:KEY_STORE_PASSWORD --key-pass env:KEY_PASSWORD \
+            --out intapocom-release.apk app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Verify signature
+        run: '"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs intapocom-*.apk'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: intapocom-${{ env.RELEASE == 'true' && 'release' || 'debug' }}
+          path: intapocom-*.apk
+          if-no-files-found: error

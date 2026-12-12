@@ -38,3 +38,24 @@ To run it, keep a private Java properties file outside the repository with ip an
 ```sh
 INTAPOCOM_TEST_CAMERA=/absolute/path/to/.secret ./gradlew testDebugUnitTest --tests dev.intapocom.LiveCameraTest --rerun-tasks
 ```
+
+## Release signing
+
+For local signing, copy `keystore.properties.example` to `keystore.properties` and fill in the fields, or use an existing properties file outside this checkout.
+
+```sh
+./gradlew assembleRelease -PkeystoreProperties=/absolute/path/to/keystore.properties
+```
+
+With a signing configuration, the installable APK is `app/build/outputs/apk/release/app-release.apk`. Without it, Gradle produces an unsigned APK.
+
+In GitHub Actions, run **Android APK** for a debug artifact. Select **Sign with the Android release key** or push a `v*` tag for a signed release artifact. Set the following repository secrets before requesting a release. The workflow fails if a signing value is missing.
+
+| Secret | Value |
+| --- | --- |
+| `SIGNINGKEY_BASE64` | Base64-encoded keystore |
+| `KEY_ALIAS` | Signing key alias |
+| `KEY_STORE_PASSWORD` | Keystore password |
+| `KEY_PASSWORD` | Private key password |
+
+Use the same signing certificate for all updates to an installed build. Switching between debug and release keys requires uninstalling the previous build, which clears saved cameras.
