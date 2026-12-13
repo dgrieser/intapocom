@@ -3,6 +3,7 @@ package dev.intapocom;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.media.AudioManager;
+import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
@@ -30,6 +31,8 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private LoginCheck login = Tapo::checkLogin;
+    CameraPicker.Source discovery = found -> CameraPicker.scanLan(getSystemService(ConnectivityManager.class), found);
+    private CameraPicker cameraPicker;
     private Tapo checking;
     private final List<Panel> panels = new ArrayList<>();
     private LinearLayout list;
@@ -53,6 +56,16 @@ public final class MainActivity extends IntercomActivity {
     }
 
     @Override void restored() { setTools(false, false); }
+
+    @Override protected void onStop() {
+        dismissPicker();
+        super.onStop();
+    }
+
+    private void dismissPicker() {
+        if (cameraPicker != null) cameraPicker.dismiss();
+        cameraPicker = null;
+    }
 
     @Override protected void onDestroy() {
         cancelCheck();
@@ -290,7 +303,7 @@ public final class MainActivity extends IntercomActivity {
             TextView title = label("Your first intercom", 25, WHITE, true);
             pad(title, 0, 22, 0, 10);
             empty.addView(title);
-            TextView intro = label("Add a Tapo C200 on your Wi-Fi or import an encrypted backup.", 17, MUTED, false);
+            TextView intro = label("Tap Add camera to scan your Wi-Fi or enter an address. You can also import an encrypted backup.", 17, MUTED, false);
             intro.setLineSpacing(dp(4), 1f);
             empty.addView(intro);
             if (!editing) {
@@ -462,13 +475,13 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private void verifyLogin(AlertDialog dialog, Camera original, Camera camera,
-                             EditText name, EditText host, EditText pass, Button appearance, TextView feedback) {
+                             EditText name, EditText host, EditText pass, Button appearance, Button scan, TextView feedback) {
         if (checking != null) return;
         Tapo connection = new Tapo();
         checking = connection;
         Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
         Button remove = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-        View[] controls = {name, host, pass, appearance, save, remove};
+        View[] controls = {name, host, pass, appearance, scan, save, remove};
         for (View control : controls) if (control != null) control.setEnabled(false);
         save.setText(R.string.checking);
         feedback.setTextColor(MINT);
@@ -508,6 +521,8 @@ public final class MainActivity extends IntercomActivity {
         boolean adding = original == null;
         LinearLayout form = column();
         pad(form, 24, 8, 24, 4);
+        Button scan = button("Scan for cameras", 0xff244745, MINT);
+        form.addView(scan, FILL, dp(48));
         EditText name = field(form, "Camera name", "Kitchen", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         TileStyle[] draft = {adding ? TileStyle.initial(cameras.size()) : original.style};
         Button appearance = button("Tile style", draft[0].color(), TileView.foreground(draft[0].color()));
@@ -522,11 +537,28 @@ public final class MainActivity extends IntercomActivity {
         EditText pass = field(form, "Tapo account password", adding ? "Password" : "Leave blank to keep",
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         pass.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        TextView feedback = label("Checks the login directly with your camera. Saves credentials encrypted on this device.", 14, MUTED, false);
+        scan.setOnClickListener(v -> {
+            dismissPicker();
+            cameraPicker = new CameraPicker(this, original, found -> {
+                if (!host.getText().toString().trim().equals(found.host())) pass.setText("");
+                pass.setHint(adding || !original.host.equals(found.host()) ? "Password" : "Leave blank to keep");
+                host.setText(found.host());
+                String title = name.getText().toString().trim();
+                if (adding && (title.isEmpty() || title.equals(name.getTag()))) {
+                    String suggestion = found.model() + " · " + found.host().substring(found.host().lastIndexOf('.') + 1);
+                    name.setTag(suggestion);
+                    name.setText(suggestion);
+                }
+                feedback.setTextColor(MUTED);
+                feedback.setText(R.string.scan_confirm);
+            });
+            cameraPicker.show();
+        });
         if (!adding) {
             name.setText(original.name);
             host.setText(original.host);
         }
-        TextView feedback = label("Checks the login directly with your camera. Saves credentials encrypted on this device.", 14, MUTED, false);
         feedback.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         form.addView(feedback);
         ScrollView scroll = new ScrollView(this);
@@ -540,7 +572,10 @@ public final class MainActivity extends IntercomActivity {
                 .setPositiveButton("Remove", (dialog, which) -> change(original, null)).show());
         AlertDialog dialog = builder.create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        dialog.setOnDismissListener(d -> cancelCheck());
+        dialog.setOnDismissListener(d -> {
+            dismissPicker();
+            cancelCheck();
+        });
         dialog.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             String title = name.getText().toString().trim();
@@ -565,7 +600,7 @@ public final class MainActivity extends IntercomActivity {
                 password = original.password;
             }
             String id = adding ? UUID.randomUUID().toString() : original.id;
-            verifyLogin(dialog, original, new Camera(id, title, address, password, draft[0]), name, host, pass, appearance, feedback);
+            verifyLogin(dialog, original, new Camera(id, title, address, password, draft[0]), name, host, pass, appearance, scan, feedback);
         });
     }
 

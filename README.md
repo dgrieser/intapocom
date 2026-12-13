@@ -29,10 +29,14 @@ adb -s WATCH_IP:DEBUG_PORT install -r intapocom-wear-release.apk
 
 ## Phone controls
 
-1. Connect your phone to the same network as the cameras. Tap **Add camera** below the tiles (use the pencil first if you already have cameras), enter a name, local IP or hostname and the Tapo account password. The app uses the device’s admin login automatically.
+1. Connect your phone to the same Wi-Fi as the cameras. Tap **Add camera** below the tiles (use the pencil first if you already have cameras), then **Scan for cameras**. Choose a camera by model and IP, confirm its address, name the tile and enter the Tapo account password. You can also enter a local IP or hostname manually.
 2. Tap **Test & save**. The app checks the login directly with the camera before storing changes. An incorrect password or unreachable camera leaves the saved settings unchanged. When editing, leave the password blank to reuse the current one for the same address.
 3. Allow microphone access for talk and notifications for background controls.
 4. Choose **Push to talk** or **Open line**. The app remembers your choice.
+
+<img src="docs/scan-list.png" width="246" alt="Discovery results with saved addresses marked"> <img src="docs/scan-filled.png" width="246" alt="Add camera with discovered IP and suggested name">
+
+The phone searches the active local IPv4 network for about three seconds using TP-Link discovery broadcasts. Results appear as cameras reply. The scan sends no credentials and starts no audio. Saved IP addresses are marked. If a camera’s IP changes, edit its tile and scan again. Changing addresses requires entering the password again. Guest Wi-Fi and network isolation can block discovery. Use manual entry if broadcasts are blocked.
 
 | Mode | Start | Stop |
 | --- | --- | --- |
