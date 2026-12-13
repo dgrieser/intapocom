@@ -1,4 +1,13 @@
 <resources>
+    <string name="scanning">Searching local network…</string>
+    <string name="scan_confirm">Confirm the address before testing your Tapo login.</string>
+    <string name="scan_no_network">Connect to the same Wi-Fi as your cameras, then scan again.</string>
+    <string name="scan_failed">Couldn’t scan this network. Check Wi-Fi or enter the address manually.</string>
+    <string name="scan_empty">No Tapo cameras replied. Check that you’re on the same Wi-Fi, or enter an address manually.</string>
+    <plurals name="cameras_found">
+        <item quantity="one">%d camera found</item>
+        <item quantity="other">%d cameras found</item>
+    </plurals>
     <string name="glyph_name">Glyph  ·  %1$s</string>
     <string name="testing_login">Testing camera login…</string>
     <string name="login_rejected">Login rejected. Check your Tapo account password.</string>

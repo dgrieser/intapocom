@@ -335,6 +335,117 @@ public class ScreenTest {
         event.recycle();
     }
 
+    private static AlertDialog scan(AlertDialog form) {
+        find(form.getWindow().getDecorView(), "Scan for cameras").performClick();
+        return (AlertDialog) ShadowAlertDialog.getLatestDialog();
+    }
+
+    private static View awaitScan(AlertDialog picker) throws Exception {
+        View retry = picker.getButton(AlertDialog.BUTTON_POSITIVE);
+        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+        while (!retry.isEnabled() && System.nanoTime() < end) {
+            Thread.sleep(5);
+            shadowOf(Looper.getMainLooper()).idle();
+        }
+        assertTrue(retry.isEnabled());
+        return picker.getWindow().getDecorView();
+    }
+
+    @Test public void discoveryPrefillsAnUnsavedCameraWithoutLoggingIn() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            configure(a);
+            a.discovery = found -> {
+                found.accept(new TapoDiscovery.Found("127.0.0.1", "C200"));
+                found.accept(new TapoDiscovery.Found("192.0.2.35", "C200"));
+            };
+            View root = a.getWindow().getDecorView();
+            find(root, "Edit tiles").performClick();
+            find(root, "Add camera").performClick();
+            AlertDialog add = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            AlertDialog picker = scan(add);
+            View list = awaitScan(picker);
+            assertNotNull(find(list, "2 cameras found"));
+            assertNotNull(find(list, "Already added · Hall"));
+            assertFalse(((View) find(list, "127.0.0.1").getParent().getParent()).isEnabled());
+            ((View) find(list, "192.0.2.35").getParent().getParent()).performClick();
+            assertFalse(picker.isShowing());
+            assertEquals("192.0.2.35", field(add, "Local IP or hostname").getText().toString());
+            assertEquals("C200 · 35", field(add, "Camera name").getText().toString());
+            assertTrue(field(add, "Tapo account password").getText().toString().isEmpty());
+            assertEquals(2, a.cameras.size());
+            assertEquals(0, service.count());
+            add.dismiss();
+        }
+    }
+
+    @Test public void rescanUpdatesOnlyDraftAddressAndRequiresNewPassword() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            configure(a);
+            View root = a.getWindow().getDecorView();
+            find(root, "Edit tiles").performClick();
+            find(root, "Edit Desk").performClick();
+            AlertDialog form = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            field(form, "Tapo account password").setText("old");
+            a.discovery = found -> {};
+            AlertDialog picker = scan(form);
+            assertNotNull(find(awaitScan(picker), a.getString(R.string.scan_empty)));
+            a.discovery = found -> found.accept(new TapoDiscovery.Found("192.0.2.80", "C200"));
+            picker.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            ((View) find(awaitScan(picker), "192.0.2.80").getParent().getParent()).performClick();
+            assertEquals("Desk", field(form, "Camera name").getText().toString());
+            assertEquals("192.0.2.80", field(form, "Local IP or hostname").getText().toString());
+            form.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertNotNull(field(form, "Tapo account password").getError());
+            assertEquals("127.0.0.2", a.cameras.get(1).host);
+            form.dismiss();
+        }
+    }
+
+    @Test public void offlineScanOffersRetryAndManualEntry() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            shadowOf(a.getSystemService(android.net.ConnectivityManager.class)).setActiveNetworkInfo(null);
+            find(a.getWindow().getDecorView(), "Add camera").performClick();
+            AlertDialog form = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            AlertDialog picker = scan(form);
+            assertNotNull(find(awaitScan(picker), a.getString(R.string.scan_no_network)));
+            picker.cancel();
+            assertTrue(field(form, "Local IP or hostname").isEnabled());
+            form.dismiss();
+        }
+    }
+
+    @Test public void cancellingScanInterruptsWorkerAndPreservesManualInput() throws Exception {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            var started = new java.util.concurrent.CountDownLatch(1);
+            var stopped = new java.util.concurrent.CountDownLatch(1);
+            a.discovery = found -> {
+                started.countDown();
+                try {
+                    Thread.sleep(5000);
+                } catch (InterruptedException done) {
+                    found.accept(new TapoDiscovery.Found("192.0.2.51", "C200"));
+                    stopped.countDown();
+                }
+            };
+            find(a.getWindow().getDecorView(), "Add camera").performClick();
+            AlertDialog form = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            field(form, "Local IP or hostname").setText("office.local");
+            AlertDialog picker = scan(form);
+            assertTrue(started.await(2, TimeUnit.SECONDS));
+            picker.cancel();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(stopped.await(2, TimeUnit.SECONDS));
+            shadowOf(Looper.getMainLooper()).idle();
+            assertNull(find(picker.getWindow().getDecorView(), "192.0.2.51"));
+            assertEquals("office.local", field(form, "Local IP or hostname").getText().toString());
+            form.dismiss();
+        }
+    }
+
     @Test public void verifyBeforeAddingOrEditing() throws Exception {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity activity = controller.get();
