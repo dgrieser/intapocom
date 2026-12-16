@@ -18,22 +18,48 @@ Shortcuts show room names and never start audio by themselves. A removed room ne
 
 <img src="docs/watch-menu.png" width="205" alt="Round watch camera list"> <img src="docs/watch-group.png" width="205" alt="Watch group selection"> <img src="docs/watch-call.png" width="205" alt="Watch push to talk">
 
-Install `intapocom-release.apk` on your phone and `intapocom-wear-release.apk` on your watch. Use matching signed builds from 1.3 onward for settings transfer. The watch app uses Wear OS 3 or later and talks directly to cameras over Wi-Fi. Connect the watch to the camera network. The phone does not relay audio.
+The watch app runs on Wear OS 3 or later. You can [install it from your Android phone](#install-from-your-android-phone) or [use a computer](#install-with-adb). For settings transfer, use matching signed phone and watch builds from version 1.3 onward.
 
-1. Open **Receive from phone** on the watch. Keep the screen open.
-2. On the paired phone, tap the pencil, then **Watch**. Choose the watch if prompted and enter the eight-digit code shown on its screen. The code expires after two minutes or three incorrect attempts.
-3. Review the camera list on the watch and choose **Restore** to replace its settings. This is a one-time copy. Repeat after changing phone settings. The app encrypts the settings before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
-4. Choose a room, or **Group talk** for multiple rooms. Hold the talk button, then release to keep listening. Tap the room name to return. Use **Mode** below the rooms for hands-free calls. **Stop all** ends audio. Scroll with the crown or a swipe.
+### Install from your Android phone
 
-For manual setup, choose **Add camera** and enter its name, address and Tapo password. This sideloading fallback uses a masked field on a protected screen. The Wear OS lint exception for direct password entry applies only to that setup method. Prefer phone transfer. If **Waiting for Wi-Fi** persists, open **Wi-Fi settings** below the room list.
+These steps use [Wear Installer 2](https://play.google.com/store/apps/details?id=org.freepoc.wearinstaller2) on the phone and a Pixel Watch running Wear OS 4 or later. German watch menu names appear in parentheses.
 
-For sideloading, enable wireless debugging on the watch, then use its pairing address and its separate debugging address with Android platform tools.
+1. **Download both APKs on your phone.** Open the [phone APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-release.apk) and tap **Install**. If prompted, allow your browser or file manager to install unknown apps, then revoke that permission after installation. Leave the [watch APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-wear-release.apk) in **Downloads**. Install Wear Installer 2 from Google Play on the phone only.
+2. **Connect over Wi-Fi.** Use the same trusted Wi-Fi network on both devices, or turn on your phone's hotspot and join it from the watch under **Settings → Connectivity → Wi-Fi** (**Einstellungen → Konnektivität → WLAN**). Bluetooth pairing alone is insufficient.
+3. **Unlock developer options on the watch.** Go to **Settings → System → About → Versions** (**Einstellungen → System → Info → Versionen**) and tap **Build number** (**Build-Nummer**) seven times.
+4. **Enable debugging.** Return to the main **Settings** list. Near the bottom, open **Developer options** (**Entwickleroptionen**). Enable **ADB debugging** (**ADB-Debugging**) and **Wireless debugging** (**Debugging über WLAN**). Tap **Allow** (**Zulassen**) for this network. You can leave **Always allow** unchecked.
+5. **Enter the watch IP first.** Open **Wireless debugging** on the watch. Under **IP address and port** (**IP-Adresse und Port**), an address might read `192.168.1.42:37891`. Enter just `192.168.1.42` in the IP field on Wear Installer 2's home screen and tap **Done**. Use your watch's actual numbers throughout.
+6. **Pair once.** In Wear Installer 2, open the menu and tap **Pair with watch → Enable**. On the watch, tap **Pair new device** (**Neues Gerät koppeln**) and keep the screen awake. In the phone dialog, type the six-digit code, one space and the five-digit **pairing port**, for example `123456 41235`. The port follows the colon even if the watch shows a `.local` hostname or wraps the digits onto another line. Tap **Done**. Wait for Wear Installer 2 to appear under **Paired devices** (**Gekoppelte Geräte**) on the watch.
+7. **Set the connection port.** Go back one screen to **Wireless debugging**. Read the current port under **IP address and port**. Enter that number in the port field beside the IP on Wear Installer 2's home screen (`37891` in the example). **The pairing port only works in step 6.**
+8. **Install the watch APK.** In Wear Installer 2, tap **Custom APK**, select **Downloads → intapocom-wear-release.apk**, then tap **Continue** and **Install**. Approve the connection on the watch if prompted. Wait for success and open **Intapocom** from the watch's app list.
+9. **Turn off Wireless debugging and ADB debugging** on the watch. If you used a hotspot, switch back to the cameras' Wi-Fi before [setting up rooms](#copy-rooms-to-the-watch).
+
+**Updates and troubleshooting.** If Wear Installer 2 is already listed under **Paired devices**, skip step 6. For **Could not connect to watch**, tap **Restart** in Wear Installer 2 and recheck both the IP and the connection port. They can change when Wi-Fi or debugging reconnects. If pairing expired, reopen **Pair new device** for a fresh code and pairing port. See the [Wear Installer 2 guide](https://freepoc.org/wear-installer-2-help-page/) for more help.
+
+### Install with ADB
+
+On a computer with [Android Platform Tools](https://developer.android.com/tools/releases/platform-tools), download the watch APK and open a terminal in its folder. Join the same Wi-Fi as the watch and follow steps 3–4 above. On the watch, open **Wireless debugging → Pair new device**. Replace the placeholders below with the watch IP and ports. Enter the pairing code when prompted, then return to **Wireless debugging** for the separate connection port (`DEBUG_PORT`).
 
 ```sh
 adb pair WATCH_IP:PAIR_PORT
 adb connect WATCH_IP:DEBUG_PORT
 adb -s WATCH_IP:DEBUG_PORT install -r intapocom-wear-release.apk
 ```
+
+Turn off wireless and ADB debugging when finished.
+
+### Copy rooms to the watch
+
+First [add cameras on the phone](#phone-controls). Keep the paired phone and watch nearby with Bluetooth on for the transfer. Connect the watch to the cameras' Wi-Fi for audio. It talks to them directly.
+
+1. Open **Receive from phone** on the watch. Keep the screen open.
+2. On the phone, tap the pencil, then **Watch**. Choose the watch if prompted. Enter the **eight-digit Intapocom code** from the watch and tap **Send**. This code expires after two minutes or three incorrect attempts.
+3. Review the camera list on the watch and tap **Restore** to stop audio and replace the watch's settings. Wait for **Backup restored**. Allow microphone access for talking and notifications for background controls when prompted.
+4. Choose a room, or **Group talk** for multiple rooms. Hold the talk button, then release to keep listening. Tap the room name to return. Use **Mode** below the rooms for hands-free calls. **Stop all** ends audio. Scroll with the crown or a swipe.
+
+This is a one-time copy. Repeat after changing phone settings. The app encrypts the settings, including camera passwords, before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
+
+For manual setup, choose **Add camera** and enter its name, address and Tapo password. This sideloading fallback uses a masked field on a protected screen. The Wear OS lint exception for direct password entry applies only to that setup method. Prefer phone transfer. If **Waiting for Wi-Fi** persists, open **Wi-Fi settings** below the room list.
 
 ## Phone controls
 
