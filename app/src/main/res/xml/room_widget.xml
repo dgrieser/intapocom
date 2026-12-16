@@ -1,0 +1,5 @@
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="64dp" android:minHeight="48dp"
+    android:initialLayout="@layout/room_widget" android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" android:resizeMode="horizontal|vertical"
+    android:configure="dev.intapocom.RoomPicker" android:widgetFeatures="reconfigurable"/>

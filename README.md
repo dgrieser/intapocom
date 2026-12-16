@@ -6,6 +6,14 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 [Phone APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-release.apk) · [Watch APK](https://github.com/dgrieser/intapocom/releases/latest/download/intapocom-wear-release.apk)
 
+## Room shortcuts
+
+On Android, long-press the home screen and add **Widgets → Intapocom room**. Pick a camera for each copy. Tap a widget to scroll to and highlight that camera. Reconfigure it from the launcher or remove it and add it again.
+
+On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Tap **Choose room** to assign each tile separately. Tap a room to open its talk screen, then hold **Hold to talk** or tap **Open line** in hands-free mode. **Change room** lets you reassign the tile. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
+
+Shortcuts show room names and never start audio by themselves. A removed room needs a new selection. Assignments are local to each device.
+
 ## Pixel Watch and Wear OS
 
 <img src="docs/watch-menu.png" width="205" alt="Round watch camera list"> <img src="docs/watch-group.png" width="205" alt="Watch group selection"> <img src="docs/watch-call.png" width="205" alt="Watch push to talk">

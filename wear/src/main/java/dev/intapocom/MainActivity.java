@@ -43,6 +43,54 @@ public final class MainActivity extends IntercomActivity {
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setDecorFitsSystemWindows(false);
         home();
+        if (state == null) shortcut(getIntent());
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (body != null) shortcut(intent);
+    }
+
+    private void shortcut(Intent intent) {
+        String id = intent.getStringExtra(RoomTile.ROOM);
+        if (id != null) {
+            for (Camera c : cameras) {
+                if (id.equals(c.id)) {
+                    intercom(Collections.singletonList(c));
+                    return;
+                }
+            }
+            home();
+            toast("Room no longer available");
+            return;
+        }
+
+        String choice = intent.getStringExtra(RoomTile.PICK);
+        if (choice == null) return;
+        for (int i = 0; i < RoomTile.SLOTS.size(); i++) {
+            if (choice.equals(String.valueOf(i))) {
+                pickTile(i);
+                return;
+            }
+        }
+    }
+
+    private void pickTile(int slot) {
+        if (cameras.isEmpty()) {
+            home();
+            toast("Add or receive cameras first");
+            return;
+        }
+        page(false);
+        text("Intapocom " + (slot + 1), 16, WHITE);
+        for (Camera c : cameras) {
+            action(c.name, () -> {
+                RoomTile.assign(this, slot, c);
+                toast("Tile updated");
+                finish();
+            });
+        }
+        action("All rooms", this::home);
     }
 
     private boolean wifi() {
@@ -54,7 +102,7 @@ public final class MainActivity extends IntercomActivity {
         else home();
     }
 
-    @Override void restored() { home(); }
+    @Override void restored() { RoomTile.update(this); home(); }
 
     private void cancelSetup() {
         if (checking != null) checking.close();
@@ -406,6 +454,7 @@ public final class MainActivity extends IntercomActivity {
         }
         if (old != null && service != null) service.forget(old.id);
         cameras = updated;
+        RoomTile.update(this);
         home();
         if (old == null && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) permissions();
     }

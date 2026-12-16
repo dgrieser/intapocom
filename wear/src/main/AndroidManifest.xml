@@ -20,5 +20,41 @@
         </activity>
         <service android:name=".IntercomService" android:exported="false"
             android:foregroundServiceType="mediaPlayback"/>
+        <service android:name=".RoomTile$One" android:exported="true"
+            android:label="Intapocom 1" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+        </service>
+        <service android:name=".RoomTile$Two" android:exported="true"
+            android:label="Intapocom 2" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+        </service>
+        <service android:name=".RoomTile$Three" android:exported="true"
+            android:label="Intapocom 3" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+        </service>
+        <service android:name=".RoomTile$Four" android:exported="true"
+            android:label="Intapocom 4" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
+            <intent-filter>
+                <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
+            </intent-filter>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+        </service>
+        <service android:name=".IntercomShortcut" android:exported="true" android:icon="@drawable/wave"
+            android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">
+            <intent-filter>
+                <action android:name="android.support.wearable.complications.ACTION_COMPLICATION_UPDATE_REQUEST"/>
+            </intent-filter>
+            <meta-data android:name="android.support.wearable.complications.SUPPORTED_TYPES" android:value="ICON"/>
+            <meta-data android:name="android.support.wearable.complications.UPDATE_PERIOD_SECONDS" android:value="0"/>
+        </service>
     </application>
 </manifest>

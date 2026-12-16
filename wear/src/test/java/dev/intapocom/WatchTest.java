@@ -46,6 +46,36 @@ public class WatchTest {
         return activity.getWindow().getDecorView();
     }
 
+    @Test public void roomShortcutResolvesByIdAndNeverOpensAudio() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            setup(a);
+            a.onNewIntent(new android.content.Intent().putExtra(RoomTile.ROOM, "two"));
+            idle();
+            View root = a.getWindow().getDecorView();
+            assertNotNull(find(root, "‹  Bedroom"));
+            assertNotNull(find(root, "Hold to talk"));
+            assertEquals(0, service.count());
+            a.onNewIntent(new android.content.Intent().putExtra(RoomTile.ROOM, "removed"));
+            idle();
+            assertNotNull(find(root, "Talk to Kitchen"));
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void tileBindingsSurviveReorderingAndNeverFallBackToAnotherRoom() {
+        var app = RuntimeEnvironment.getApplication();
+        Camera first = new Camera("one", "Kitchen", "127.0.0.1", "demo");
+        Camera second = new Camera("two", "Bedroom", "127.0.0.2", "demo");
+        app.getSharedPreferences("roomTiles", 0).edit().putString("slot0", first.id)
+                .putString("slot1", second.id).apply();
+        List<Camera> reordered = List.of(second, first);
+        assertSame(first, RoomTile.selected(app, 0, reordered));
+        assertSame(second, RoomTile.selected(app, 1, reordered));
+        assertNull(RoomTile.selected(app, 0, List.of(second)));
+        assertNull(RoomTile.selected(app, 2, reordered));
+    }
+
     @Test public void buttonFitsAndReleaseKeepsListening() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get();

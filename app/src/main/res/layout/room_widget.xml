@@ -1,0 +1,6 @@
+<TextView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/room_widget" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:background="@drawable/widget_background"
+    android:padding="8dp" android:gravity="center" android:textColor="#80E4CA"
+    android:textSize="15sp" android:textStyle="bold" android:ellipsize="end"
+    android:maxLines="2" android:text="@string/widget_label"/>

@@ -53,9 +53,37 @@ public final class MainActivity extends IntercomActivity {
         editing = state != null && state.getBoolean("editing");
         backups = new BackupFlow(this, this::restore);
         buildScreen();
+        if (state == null) focusWidget(getIntent());
     }
 
-    @Override void restored() { setTools(false, false); }
+    @Override void restored() {
+        RoomWidget.refresh(this, cameras);
+        setTools(false, false);
+    }
+
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if (scroll != null) focusWidget(intent);
+    }
+
+    private void focusWidget(Intent intent) {
+        String id = intent.getStringExtra(RoomWidget.ROOM);
+        if (id == null) return;
+        if (editing || selecting) setTools(false, false);
+        for (Panel panel : panels) {
+            if (!panel.camera.id.equals(id)) continue;
+            TileView tile = panel.tile;
+            tile.post(() -> {
+                if (!tile.isAttachedToWindow()) return;
+                tile.requestRectangleOnScreen(new android.graphics.Rect(0, 0,
+                        tile.getWidth(), tile.getHeight()), true);
+                tile.animate().alpha(.55f).setDuration(150)
+                        .withEndAction(() -> tile.animate().alpha(1f).setDuration(250).start()).start();
+            });
+            return;
+        }
+        RoomWidget.refresh(this, cameras);
+    }
 
     @Override protected void onStop() {
         dismissPicker();
@@ -629,6 +657,7 @@ public final class MainActivity extends IntercomActivity {
             return false;
         }
         cameras = updated;
+        RoomWidget.refresh(this, cameras);
         rebuild();
         return true;
     }
