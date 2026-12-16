@@ -16,7 +16,7 @@ Shortcuts show room names and never start audio by themselves. A removed room ne
 
 ## Pixel Watch and Wear OS
 
-<img src="docs/watch-menu.png" width="205" alt="Round watch camera list"> <img src="docs/watch-group.png" width="205" alt="Watch group selection"> <img src="docs/watch-call.png" width="205" alt="Watch push to talk">
+<img src="docs/watch-menu.png" width="190" alt="Four camera bubbles on a round watch"> <img src="docs/watch-call.png" width="190" alt="Round push-to-talk microphone"> <img src="docs/watch-line.png" width="190" alt="Hands-free phone button"> <img src="docs/watch-group.png" width="190" alt="Watch group selection">
 
 The watch app runs on Wear OS 3 or later. You can [install it from your Android phone](#install-from-your-android-phone) or [use a computer](#install-with-adb). For settings transfer, use matching signed phone and watch builds from version 1.3 onward.
 
@@ -55,9 +55,17 @@ First [add cameras on the phone](#phone-controls). Keep the paired phone and wat
 1. Open **Receive from phone** on the watch. Keep the screen open.
 2. On the phone, tap the pencil, then **Watch**. Choose the watch if prompted. Enter the **eight-digit Intapocom code** from the watch and tap **Send**. This code expires after two minutes or three incorrect attempts.
 3. Review the camera list on the watch and tap **Restore** to stop audio and replace the watch's settings. Wait for **Backup restored**. Allow microphone access for talking and notifications for background controls when prompted.
-4. Choose a room, or **Group talk** for multiple rooms. Hold the talk button, then release to keep listening. Tap the room name to return. Use **Mode** below the rooms for hands-free calls. **Stop all** ends audio. Scroll with the crown or a swipe.
 
 This is a one-time copy. Repeat after changing phone settings. The app encrypts the settings, including camera passwords, before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
+
+### Watch controls
+
+Tap a camera bubble to open its room. Scroll with the crown or swipe to find more cameras, **Group talk** and **Mode**. Each bubble uses the room's saved color, glyph and display preference.
+
+- **Push to talk** — Hold the microphone until it turns coral. Release to keep listening. A brief touch delay lets you start a swipe on the microphone when you have multiple rooms.
+- **Open line** — Tap the handset to talk hands-free. Tap the crossed-out handset to close the line.
+- **Switch rooms** — Swipe up for the next camera or down for the previous one. The list wraps at either end. Switching closes an open line and leaves the new microphone off. Existing push-to-talk listeners keep playing.
+- **Return or stop** — Tap the room name to return to the bubbles. **Stop all** ends all audio.
 
 For manual setup, choose **Add camera** and enter its name, address and Tapo password. This sideloading fallback uses a masked field on a protected screen. The Wear OS lint exception for direct password entry applies only to that setup method. Prefer phone transfer. If **Waiting for Wi-Fi** persists, open **Wi-Fi settings** below the room list.
 

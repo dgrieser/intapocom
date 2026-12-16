@@ -19,6 +19,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.util.ReflectionHelpers;
 
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
 import static org.robolectric.Shadows.shadowOf;
@@ -85,11 +86,15 @@ public class WatchTest {
             assertEquals(0, service.count());
             View hold = find(root, "Hold to talk");
             assertTrue(hold.isEnabled());
+            assertEquals(hold.getWidth(), hold.getHeight());
+            assertNotNull(find(hold, a.glyphs.symbol("mic")));
             assertTrue(hold.getHeight() >= 48 * a.getResources().getDisplayMetrics().density);
             int[] p = new int[2];
             find(root, "Stop all").getLocationInWindow(p);
             assertTrue(p[1] + find(root, "Stop all").getHeight() <= root.getHeight());
             touch(hold, MotionEvent.ACTION_DOWN);
+            assertNull(a.held);
+            shadowOf(Looper.getMainLooper()).idleFor(210, TimeUnit.MILLISECONDS);
             assertEquals(1, service.count());
             assertSame(hold, a.held);
             touch(hold, MotionEvent.ACTION_UP);
@@ -98,6 +103,79 @@ public class WatchTest {
             find(root, "Stop all").performClick();
             assertEquals(0, service.count());
         }
+    }
+
+    @Test public void swipeOverMicChangesRoomsWithoutStartingAudio() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            View kitchen = find(root, "Talk to Kitchen");
+            View bedroom = find(root, "Talk to Bedroom");
+            assertEquals(kitchen.getHeight(), kitchen.getWidth());
+            assertTrue(bedroom.getLeft() >= kitchen.getRight());
+            assertNotNull(find(kitchen, a.glyphs.symbol("cooking-pot")));
+            a.cameras = List.of(a.cameras.get(0), a.cameras.get(1),
+                    new Camera("three", "Office", "127.0.0.3", "demo"));
+            kitchen.performClick();
+            idle();
+            swipe(root, -1);
+            assertNotNull(find(root, "‹  Bedroom"));
+            swipe(root, 1);
+            assertNotNull(find(root, "‹  Kitchen"));
+            swipe(root, 1);
+            assertNotNull(find(root, "‹  Office"));
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS);
+            assertNull(a.held);
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void swipeClosesHandsFreeLineAndNeverOpensTheNextOne() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            find(root, "Mode · Hold").performClick();
+            find(root, "Open line").performClick();
+            find(root, "Talk to Kitchen").performClick();
+            idle();
+            View open = find(root, "Open line");
+            assertNotNull(find(open, a.glyphs.symbol("phone")));
+            open.performClick();
+            assertEquals(1, service.count());
+            assertNotNull(find(find(root, "Close line"), a.glyphs.symbol("phone-off")));
+            swipe(root, -1);
+            assertNotNull(find(root, "‹  Bedroom"));
+            assertNotNull(find(root, "Open line"));
+            assertNull(a.held);
+            assertEquals(0, service.count());
+            swipe(root, 1);
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void losingFocusCancelsPendingMicPress() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            find(root, "Talk to Kitchen").performClick();
+            idle();
+            touch(find(root, "Hold to talk"), MotionEvent.ACTION_DOWN);
+            a.onWindowFocusChanged(false);
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS);
+            assertNull(a.held);
+            assertEquals(0, service.count());
+        }
+    }
+
+    private static void swipe(View root, int direction) {
+        int x = root.getWidth() / 2, y = root.getHeight() / 2;
+        int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
+        for (int i = 0; i < actions.length; i++) {
+            MotionEvent event = MotionEvent.obtain(0, i * 50, actions[i], x, y + direction * i * y / 3, 0);
+            root.dispatchTouchEvent(event);
+            event.recycle();
+        }
+        idle();
     }
 
     @Test public void groupMarksSelectedRoomsWithoutStartingAudio() {
