@@ -87,11 +87,13 @@ public class WatchTest {
             View hold = find(root, "Hold to talk");
             assertTrue(hold.isEnabled());
             assertEquals(hold.getWidth(), hold.getHeight());
-            assertNotNull(find(hold, a.glyphs.symbol("mic")));
+            assertEquals(a.glyphs.symbol("mic"), ((TextView) hold).getText().toString());
             assertTrue(hold.getHeight() >= 48 * a.getResources().getDisplayMetrics().density);
             int[] p = new int[2];
-            find(root, "Stop all").getLocationInWindow(p);
-            assertTrue(p[1] + find(root, "Stop all").getHeight() <= root.getHeight());
+            TextView stop = (TextView) find(root, "Stop all");
+            assertEquals(a.glyphs.symbol("circle-stop"), stop.getText().toString());
+            stop.getLocationInWindow(p);
+            assertTrue(p[1] + stop.getHeight() <= root.getHeight());
             touch(hold, MotionEvent.ACTION_DOWN);
             assertNull(a.held);
             shadowOf(Looper.getMainLooper()).idleFor(210, TimeUnit.MILLISECONDS);
@@ -100,7 +102,7 @@ public class WatchTest {
             touch(hold, MotionEvent.ACTION_UP);
             assertNull(a.held);
             assertEquals(1, service.count());
-            find(root, "Stop all").performClick();
+            stop.performClick();
             assertEquals(0, service.count());
         }
     }
@@ -205,9 +207,12 @@ public class WatchTest {
             find(root, "Open line").performClick();
             find(root, "Group talk").performClick();
             find(root, "All cameras").performClick();
-            find(root, "Open line").performClick();
+            TextView handset = (TextView) find(root, "Open line");
+            assertEquals(a.glyphs.symbol("phone"), handset.getText().toString());
+            handset.performClick();
             assertEquals(2, service.count());
-            assertNotNull(find(root, "Close line"));
+            assertSame(handset, find(root, "Close line"));
+            assertEquals(a.glyphs.symbol("phone-off"), handset.getText().toString());
             a.onWindowFocusChanged(false);
             assertEquals(0, service.count());
             assertNull(a.held);

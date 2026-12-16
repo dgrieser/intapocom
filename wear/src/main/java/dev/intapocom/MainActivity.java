@@ -32,9 +32,7 @@ public final class MainActivity extends IntercomActivity {
     private ScrollView scroll;
     private LinearLayout body;
     private boolean home;
-    private Button stop;
-    private View speak;
-    private TextView talkLabel, talkGlyph;
+    private Button stop, speak;
     private TextView status;
     private LevelMeter level;
     private List<Camera> targets;
@@ -144,8 +142,7 @@ public final class MainActivity extends IntercomActivity {
         targets = null;
         status = null;
         level = null;
-        stop = null;
-        speak = talkLabel = talkGlyph = null;
+        stop = speak = null;
         if (cameraPage != null) {
             scroll = null;
             body = cameraPage;
@@ -200,10 +197,12 @@ public final class MainActivity extends IntercomActivity {
     private Button action(String label, Runnable task) { return chip(label, CARD, WHITE, task); }
 
     private void addStop() {
-        stop = chip("Stop all", 0xff402125, CORAL, () -> {
+        stop = chip(glyphs.symbol("circle-stop"), 0xff402125, CORAL, () -> {
             if (service != null) service.stopAll();
             refresh();
         });
+        glyphs.styleIcon(stop, 23);
+        stop.setContentDescription("Stop all");
     }
 
     private void home() {
@@ -365,25 +364,15 @@ public final class MainActivity extends IntercomActivity {
             pad(body, 0, 3, 0, bottom);
             int available = height - 3 - headerHeight - 18 - meterHeight - stopHeight - bottom;
             int size = Math.max(48, Math.min(width * 56 / 100, available));
-            LinearLayout disk = column();
-            disk.setGravity(Gravity.CENTER);
-            disk.setFocusable(true);
-            talkGlyph = glyphs.icon(this, "mic", size * 2 / 5, INK);
-            disk.addView(talkGlyph, FILL, dp(size / 2));
-            talkLabel = label("", 12, INK, true);
-            talkLabel.setGravity(Gravity.CENTER);
-            talkLabel.setIncludeFontPadding(false);
-            talkLabel.setMaxLines(1);
-            talkLabel.setAutoSizeTextTypeUniformWithConfiguration(9, 13, 1, TypedValue.COMPLEX_UNIT_SP);
-            disk.addView(talkLabel, dp(size * 4 / 5), dp(17));
-            body.addView(disk, dp(size), dp(size));
-            speak = disk;
+            speak = button("", first.style.color(), INK);
+            pad(speak, 0, 0, 0, 0);
+            glyphs.styleIcon(speak, size / 2);
+            body.addView(speak, dp(size), dp(size));
         } else {
             status.setMaxLines(2);
-            Button group = chip("", MINT, INK, () -> {});
-            group.setTextSize(17);
-            group.getLayoutParams().height = dp(Math.max(52, Math.min(76, height - 147)));
-            speak = talkLabel = group;
+            speak = chip("", MINT, INK, () -> {});
+            glyphs.styleIcon(speak, 32);
+            speak.getLayoutParams().height = dp(Math.max(52, Math.min(76, height - 147)));
         }
         // Give a swipe starting on the microphone time to cancel the press.
         bindTalk(speak, rooms, single && cameras.size() > 1 ? 200 : 0);
@@ -396,15 +385,13 @@ public final class MainActivity extends IntercomActivity {
 
     private void updateTalkButton(boolean live) {
         String caption = openLine ? (live ? "Close line" : "Open line") : (live ? "Talking…" : "Hold to talk");
-        if (caption.contentEquals(talkLabel.getText())) return;
-        talkLabel.setText(caption);
-        if (talkGlyph == null) return;
+        if (caption.equals(speak.getContentDescription())) return;
         speak.setContentDescription(caption);
-        talkGlyph.setText(glyphs.symbol(openLine ? (live ? "phone-off" : "phone") : "mic"));
-        int fill = live ? CORAL : targets.get(0).style.color();
-        speak.setBackground(circle(fill));
-        talkLabel.setTextColor(contrast(fill));
-        talkGlyph.setTextColor(contrast(fill));
+        speak.setText(glyphs.symbol(openLine ? (live ? "phone-off" : "phone") : "mic"));
+        boolean single = targets.size() == 1;
+        int fill = live ? CORAL : single ? targets.get(0).style.color() : MINT;
+        speak.setBackground(single ? circle(fill) : ripple(fill));
+        speak.setTextColor(contrast(fill));
     }
 
     @Override void refresh() {

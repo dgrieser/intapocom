@@ -10,7 +10,7 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 On Android, long-press the home screen and add **Widgets → Intapocom room**. Pick a camera for each copy. Tap a widget to scroll to and highlight that camera. Reconfigure it from the launcher or remove it and add it again.
 
-On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Tap **Choose room** to assign each tile separately. Tap a room to open its talk screen, then hold **Hold to talk** or tap **Open line** in hands-free mode. **Change room** lets you reassign the tile. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
+On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Tap **Choose room** to assign each tile separately. Tap a room to open its talk screen, then hold the microphone or tap the handset in hands-free mode. **Change room** lets you reassign the tile. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
 
 Shortcuts show room names and never start audio by themselves. A removed room needs a new selection. Assignments are local to each device.
 
@@ -65,7 +65,7 @@ Tap a camera bubble to open its room. Scroll with the crown or swipe to find mor
 - **Push to talk** — Hold the microphone until it turns coral. Release to keep listening. A brief touch delay lets you start a swipe on the microphone when you have multiple rooms.
 - **Open line** — Tap the handset to talk hands-free. Tap the crossed-out handset to close the line.
 - **Switch rooms** — Swipe up for the next camera or down for the previous one. The list wraps at either end. Switching closes an open line and leaves the new microphone off. Existing push-to-talk listeners keep playing.
-- **Return or stop** — Tap the room name to return to the bubbles. **Stop all** ends all audio.
+- **Return or stop** — Tap the room name to return to the bubbles. Tap the stop icon below the meter to end all audio.
 
 For manual setup, choose **Add camera** and enter its name, address and Tapo password. This sideloading fallback uses a masked field on a protected screen. The Wear OS lint exception for direct password entry applies only to that setup method. Prefer phone transfer. If **Waiting for Wi-Fi** persists, open **Wi-Fi settings** below the room list.
 
