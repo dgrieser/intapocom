@@ -176,22 +176,38 @@ abstract class IntercomActivity extends UiActivity {
         refresh();
     }
 
-    @SuppressLint("ClickableViewAccessibility")
     void bindTalk(View button, List<Camera> targets) {
+        bindTalk(button, targets, 0);
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    void bindTalk(View button, List<Camera> targets, int holdDelayMs) {
         if (!openLine) {
+            Runnable start = () -> {
+                if (button.isAttachedToWindow() && button.isEnabled() && button.isPressed()) {
+                    press(button, targets);
+                }
+            };
             button.setOnTouchListener((v, event) -> {
                 switch (event.getActionMasked()) {
                     case MotionEvent.ACTION_DOWN:
-                        press(v, targets);
+                        if (holdDelayMs == 0) press(v, targets);
+                        else {
+                            v.setPressed(true);
+                            v.postDelayed(start, holdDelayMs);
+                        }
                         break;
                     case MotionEvent.ACTION_MOVE:
                         if (event.getX() >= 0 && event.getX() <= v.getWidth()
                                 && event.getY() >= 0 && event.getY() <= v.getHeight()) break;
-                        if (held == v) release();
-                        break;
+                        // Fall through when the finger leaves the control.
                     case MotionEvent.ACTION_UP:
                     case MotionEvent.ACTION_CANCEL:
                     case MotionEvent.ACTION_POINTER_DOWN:
+                        if (holdDelayMs > 0) {
+                            v.removeCallbacks(start);
+                            v.setPressed(false);
+                        }
                         if (held == v) release();
                         break;
                 }

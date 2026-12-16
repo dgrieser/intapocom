@@ -57,12 +57,16 @@ final class Glyphs {
 
     String symbol(String key) { return symbols.getOrDefault(key, symbols.get("mic")); }
 
-    TextView icon(Context context, String key, int size, int color) {
-        TextView view = new TextView(context);
+    void styleIcon(TextView view, int size) {
         view.setGravity(Gravity.CENTER);
         view.setIncludeFontPadding(false);
         view.setTextSize(TypedValue.COMPLEX_UNIT_DIP, size);
         view.setTypeface(font);
+    }
+
+    TextView icon(Context context, String key, int size, int color) {
+        TextView view = new TextView(context);
+        styleIcon(view, size);
         view.setTextColor(color);
         view.setText(symbol(key));
         view.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
