@@ -6,8 +6,8 @@ apply from: rootProject.file('shared/android.gradle')
 
 android.defaultConfig {
     minSdk 30
-    versionCode 13
-    versionName '1.4.0'
+    versionCode 15
+    versionName '1.5.0'
 }
 
 dependencies {
