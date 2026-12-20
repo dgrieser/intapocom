@@ -6,8 +6,8 @@ apply from: rootProject.file('shared/android.gradle')
 
 android.defaultConfig {
     minSdk 26
-    versionCode 16
-    versionName '1.6.0'
+    versionCode 17
+    versionName '1.7.0'
 }
 
 // A live check must contact the configured devices even if an earlier test run was cached.
