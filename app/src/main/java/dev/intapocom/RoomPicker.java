@@ -21,24 +21,24 @@ public final class RoomPicker extends Activity {
             finish();
             return;
         }
-        List<Camera> cameras;
+        List<TalkTarget> targets;
         try {
-            cameras = new CameraStore(this).load();
+            targets = new CameraStore(this).targets();
         } catch (Exception unavailable) {
             Toast.makeText(this, "Unlock and try again", Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
-        if (cameras.isEmpty()) {
+        if (targets.isEmpty()) {
             Toast.makeText(this, "Add a camera in Intapocom first", Toast.LENGTH_LONG).show();
             finish();
             return;
         }
-        String[] names = cameras.stream().map(c -> c.name).toArray(String[]::new);
+        String[] names = targets.stream().map(TalkTarget::label).toArray(String[]::new);
         new AlertDialog.Builder(this).setTitle(R.string.widget_choose)
                 .setItems(names, (dialog, index) -> {
-                    RoomWidget.bindings(this).edit().putString(String.valueOf(id), cameras.get(index).id).apply();
-                    RoomWidget.render(this, manager, id, cameras);
+                    RoomWidget.bindings(this).edit().putString(String.valueOf(id), targets.get(index).id()).apply();
+                    RoomWidget.render(this, manager, id, targets);
                     setResult(RESULT_OK, new Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id));
                     finish();
                 }).setOnCancelListener(dialog -> finish()).show();

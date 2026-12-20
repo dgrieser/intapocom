@@ -70,6 +70,32 @@ public class HoneycombTest {
         assertEquals(cameras.subList(0, 7), RoomTile.rooms(app, 0, cameras));
     }
 
+    @Test public void groupTileCarriesOnlyItsStableIdAndShowsMarkerEvenWithoutGlyph() {
+        var service = Robolectric.setupService(RoomTile.One.class);
+        try {
+            var cameras = rooms();
+            var group = CameraGroup.from("Home", cameras).edited("Home", cameras,
+                    new TileStyle(TileStyle.COLORS[0], "house", TileStyle.Display.TITLE, TileStyle.Size.LARGE));
+            var items = List.<TalkTarget>of(group, cameras.get(0), cameras.get(1));
+            var grid = new Honeycomb(192, items);
+            assertTrue(grid.bubbleSize(group.style()) > grid.bubbleSize(cameras.get(0).style));
+            var tile = service.layout(items, 0, 192);
+            var root = (Box) tile.getTileTimeline().getTimelineEntries().get(0).getLayout().getRoot();
+            var cluster = (Box) root.getContents().get(0);
+            var cell = (Box) cluster.getContents().get(0);
+            var groupBubble = (Box) cell.getContents().get(0);
+            var action = (LaunchAction) groupBubble.getModifiers().getClickable().getOnClick();
+            var extras = action.getAndroidActivity().getKeyToExtraMapping();
+            assertEquals(1, extras.size());
+            assertEquals(group.id(), ((AndroidStringExtra) extras.get(RoomTile.ROOM)).getValue());
+            var icons = service.resources(tile.getResourcesVersion()).getIdToImageMapping();
+            assertTrue(icons.containsKey("light-layers"));
+            assertFalse(icons.containsKey("dark-house"));
+        } finally {
+            service.onDestroy();
+        }
+    }
+
     @Test public void eachTileBubbleLaunchesItsOwnCameraById() {
         var service = Robolectric.setupService(RoomTile.One.class);
         try {

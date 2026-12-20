@@ -156,8 +156,38 @@ abstract class IntercomActivity extends UiActivity {
         if (!hasMic()) permissions();
     }
 
-    boolean saveCameras(List<Camera> updated) {
-        return persistRooms(updated, CameraGroup.retain(groups, updated));
+    List<TalkTarget> grid() {
+        return TalkTarget.ordered(cameras, groups);
+    }
+
+    boolean moveTile(int from, int to) {
+        List<TalkTarget> order = grid();
+        order.add(to, order.remove(from));
+        return saveOrder(order);
+    }
+
+    boolean changeCamera(Camera original, Camera replacement) {
+        List<TalkTarget> order = grid();
+        if (replacement == null) order.remove(original);
+        else if (original == null) order.add(replacement);
+        else order.set(order.indexOf(original), replacement);
+        return saveOrder(order);
+    }
+
+    abstract void tilesChanged();
+
+    private boolean saveOrder(List<TalkTarget> order) {
+        CameraStore.Rooms rooms = CameraStore.Rooms.fromOrder(order);
+        try {
+            store.save(rooms.cameras(), rooms.groups());
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn’t save cameras and groups securely", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        cameras = rooms.cameras();
+        groups = rooms.groups();
+        tilesChanged();
+        return true;
     }
 
     EditText groupNameField(LinearLayout parent, CameraGroup original) {
@@ -167,7 +197,7 @@ abstract class IntercomActivity extends UiActivity {
         return name;
     }
 
-    boolean saveGroup(CameraGroup original, String name, List<Camera> members) {
+    boolean saveGroup(CameraGroup original, String name, List<Camera> members, TileStyle style) {
         name = name.trim();
         if (members.size() < 2 || name.isEmpty() || name.length() > CameraGroup.NAME_LIMIT) {
             Toast.makeText(this, "Choose at least two cameras and a name up to 40 characters", Toast.LENGTH_LONG).show();
@@ -179,29 +209,18 @@ abstract class IntercomActivity extends UiActivity {
                 return false;
             }
         }
-        List<CameraGroup> updated = new ArrayList<>(groups);
-        CameraGroup group = CameraGroup.from(name, members);
-        if (original == null) updated.add(group);
-        else updated.set(updated.indexOf(original), group);
-        return persistRooms(cameras, updated);
+        List<TalkTarget> order = grid();
+        CameraGroup group = original == null ? CameraGroup.from(name, members) : original;
+        CameraGroup edited = group.edited(name, members, style);
+        if (original == null) order.add(edited);
+        else order.set(order.indexOf(original), edited);
+        return saveOrder(order);
     }
 
     boolean deleteGroup(CameraGroup group) {
-        List<CameraGroup> updated = new ArrayList<>(groups);
-        updated.remove(group);
-        return persistRooms(cameras, updated);
-    }
-
-    private boolean persistRooms(List<Camera> updated, List<CameraGroup> saved) {
-        try {
-            store.save(updated, saved);
-        } catch (Exception e) {
-            Toast.makeText(this, "Couldn’t save cameras and groups securely", Toast.LENGTH_LONG).show();
-            return false;
-        }
-        cameras = updated;
-        groups = saved;
-        return true;
+        List<TalkTarget> order = grid();
+        order.remove(group);
+        return saveOrder(order);
     }
 
     private void press(View button, List<Camera> targets) {

@@ -1,6 +1,41 @@
 package dev.intapocom;
 
-record TileStyle(int color, String glyph, Display display) {
+import org.json.JSONException;
+import org.json.JSONObject;
+
+record TileStyle(int color, String glyph, Display display, Size size) {
+    enum Size {
+        SMALL, STANDARD, LARGE;
+
+        String label() {
+            return switch (this) {
+                case SMALL -> "Small";
+                case STANDARD -> "Standard";
+                case LARGE -> "Large";
+            };
+        }
+    }
+
+    TileStyle(int color, String glyph, Display display) {
+        this(color, glyph, display, Size.STANDARD);
+    }
+
+    static TileStyle group() {
+        return new TileStyle(COLORS[3], "users", Display.BOTH);
+    }
+
+    JSONObject encode(JSONObject target) throws JSONException {
+        return target.put("color", color).put("glyph", glyph)
+                .put("display", display.name()).put("size", size.name());
+    }
+
+    static TileStyle decode(JSONObject item) throws JSONException {
+        if (!(item.get("glyph") instanceof String glyph) || glyph.length() > 255
+                || !glyph.matches("[a-z0-9-]+")) throw new JSONException("Invalid glyph");
+        return new TileStyle(item.getInt("color") | 0xff000000, glyph,
+                Display.valueOf(item.getString("display")), Size.valueOf(item.optString("size", "STANDARD")));
+    }
+
     enum Display { BOTH, GLYPH, TITLE }
     enum Meter {
         DOTS, BARS, LINE, WAVE, SEGMENTS, SPLIT, HIDDEN;

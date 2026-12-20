@@ -274,6 +274,65 @@ public class WatchTest {
         }
     }
 
+    @Test public void styledGroupMovesInGridAndLaunchesByIdFromWatchTile() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            a.store = new CameraStore(a) {
+                @Override void save(List<Camera> items, List<CameraGroup> groups) {}
+            };
+            assertTrue(a.saveGroup(null, "Home", a.cameras, TileStyle.group()));
+            String id = a.groups.get(0).id();
+            a.restored();
+            find(root, "Edit tiles").performClick();
+            find(root, "Group · Home").performClick();
+            find(root, "Move").performClick();
+            find(root, "1 · Kitchen").performClick();
+            assertEquals(id, a.grid().get(0).id());
+            find(root, "Edit tiles").performClick();
+            find(root, "Group · Home").performClick();
+            find(root, "Tile style").performClick();
+            find(root, "Color").performClick();
+            find(root, "#FFAEB2").performClick();
+            find(root, "Choose glyph").performClick();
+            find(root, "house").performClick();
+            find(root, "Size · Standard").performClick();
+            find(root, "Large").performClick();
+            find(root, "Show · Both").performClick();
+            find(root, "Glyph").performClick();
+            find(root, "Apply").performClick();
+            assertEquals(new TileStyle(TileStyle.COLORS[4], "house", TileStyle.Display.GLYPH, TileStyle.Size.LARGE),
+                    a.grid().get(0).style());
+            View bubble = find(root, "Talk to group Home");
+            assertNotNull(find(bubble, a.glyphs.symbol("house")));
+            assertNotNull(find(bubble, a.glyphs.symbol("layers")));
+            assertNull(find(bubble, "Home"));
+            find(root, "Watch tiles").performClick();
+            find(root, "Intapocom 1").performClick();
+            find(root, "Clear selection").performClick();
+            find(root, "Bedroom").performClick();
+            find(root, "Group · Home").performClick();
+            find(root, "Save").performClick();
+            assertEquals(List.of(a.cameras.get(1), a.groups.get(0)), RoomTile.rooms(a, 0, a.grid()));
+            a.onNewIntent(new android.content.Intent().putExtra(RoomTile.ROOM, id));
+            idle();
+            assertEquals(a.cameras, ReflectionHelpers.getField(a, "targets"));
+            assertNotNull(find(root, "‹  Home"));
+            assertEquals(0, service.count());
+            swipe(root, -1, 0);
+            find(root, "Open line").performClick();
+            assertEquals(2, service.count());
+            swipe(root, -1);
+            assertNotNull(find(root, "‹  Kitchen"));
+            assertEquals(0, service.count());
+            a.deleteGroup(a.groups.get(0));
+            assertEquals(List.of(a.cameras.get(1)), RoomTile.rooms(a, 0, a.grid()));
+            a.onNewIntent(new android.content.Intent().putExtra(RoomTile.ROOM, id));
+            assertNotNull(find(root, "Talk to Kitchen"));
+            assertEquals(0, service.count());
+        }
+    }
+
     @Test public void groupOpenLineAndLossOfFocus() {
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get();

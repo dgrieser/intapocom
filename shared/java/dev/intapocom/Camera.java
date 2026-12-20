@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-final class Camera {
+final class Camera implements TalkTarget {
     final String id, name, host, password;
     final TileStyle style;
 
@@ -26,6 +26,13 @@ final class Camera {
         this.style = style;
     }
 
+    @Override public String id() { return id; }
+    @Override public String name() { return name; }
+    @Override public TileStyle style() { return style; }
+    @Override public List<Camera> members(List<Camera> cameras) {
+        return java.util.Collections.singletonList(this);
+    }
+
     static boolean validHost(String host) {
         return host.matches("[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}") && !host.contains("..");
     }
@@ -33,10 +40,8 @@ final class Camera {
     static JSONArray encode(List<Camera> cameras) throws JSONException {
         JSONArray array = new JSONArray();
         for (Camera c : cameras) {
-            array.put(new JSONObject().put("id", c.id).put("name", c.name)
-                    .put("host", c.host).put("password", c.password)
-                    .put("color", c.style.color()).put("glyph", c.style.glyph())
-                    .put("display", c.style.display().name()));
+            array.put(c.style.encode(new JSONObject().put("id", c.id).put("name", c.name)
+                    .put("host", c.host).put("password", c.password)));
         }
         return array;
     }
@@ -52,10 +57,7 @@ final class Camera {
                     || name.trim().isEmpty()) throw new JSONException("Invalid or duplicate camera");
             TileStyle style = TileStyle.initial(i);
             if (!allowLegacy || item.has("color")) {
-                String glyph = string(item, "glyph");
-                if (!glyph.matches("[a-z0-9-]+")) throw new JSONException("Invalid glyph");
-                style = new TileStyle(item.getInt("color") | 0xff000000, glyph,
-                        TileStyle.Display.valueOf(string(item, "display")));
+                style = TileStyle.decode(item);
             }
             cameras.add(new Camera(id, name, host, password, style));
         }

@@ -8,26 +8,30 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 ## Room shortcuts
 
-On Android, long-press the home screen and add **Widgets → Intapocom room**. Pick a camera for each copy. Tap a widget to scroll to and highlight that camera. Reconfigure it from the launcher or remove it and add it again.
+On Android, long-press the home screen and add **Widgets → Intapocom room**. Pick a camera or saved group for each copy. Tap a widget to scroll to and highlight its tile. Reconfigure it from the launcher or remove it and add it again.
 
-On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Each tile shows up to seven round camera bubbles. Tap one to open its talk screen. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
+On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Each tile shows up to seven round bubbles for cameras and saved groups. Tap one to open its talk screen. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
 
-To choose rooms, scroll down in the watch app to **Watch tiles**, pick a tile number, toggle rooms and tap **Save**. **Automatic** follows your camera order, seven rooms per tile. A tile with no further rooms repeats the first set. If you pinned a room in an earlier version, it appears first until you reconfigure the tile.
+In the watch app, scroll down to **Watch tiles** and pick a tile number. Tap **Clear selection** below the list, then select cameras and groups in the order you want. The numbers show the bubble positions. Tap an item again to remove it. Scroll back up and tap **Save**.
+
+Each tile keeps its own selection and order. **Automatic** follows the watch home screen, seven bubbles per tile. A tile with no further rooms repeats the first set. If you pinned a room in an earlier version, it appears first until you reconfigure the tile.
 
 Shortcuts never start audio by themselves. Widget and tile assignments stay on each device.
 
 ## Saved groups
 
-<img src="docs/groups.png" width="225" alt="Downstairs and All rooms shortcuts above the phone cameras"> <img src="docs/group.png" width="225" alt="Two selected cameras and the Save group button"> <img src="docs/watch-group.png" width="190" alt="Save a group on the watch">
+<img src="docs/groups.png" width="225" alt="Downstairs and All rooms group tiles mixed with phone cameras"> <img src="docs/group.png" width="225" alt="Two selected cameras and the Save group button"> <img src="docs/watch-group.png" width="190" alt="Save a group on the watch">
 
-- **Phone** — Tap the broadcast icon beside the pencil, select at least two cameras, then tap **Save group** and name it. Tap its name above the camera grid to bring back the selection. Hold **Hold to talk to group** or tap **Open group line**. To change the members, adjust the selection and tap **Edit group**. You can also rename or delete the group there.
-- **Watch** — Scroll to **Group talk**, select at least two cameras and tap **Save group** below the list. Enter a name and tap **Save**. Tap the saved name below **Group talk** on the home screen, then hold the microphone or tap the handset. Long-press the name to edit the selection, then tap **Edit group** to save, rename or delete it.
+Look for the **stacked layers badge** on group tiles. It stays visible even when you change the glyph or hide the title.
+
+- **Phone** — Tap the broadcast icon beside the pencil, select at least two cameras, then tap **Save group** and name it. Hold the lower part of the group tile to talk, or tap it in **Open line** mode. To change the group, tap the pencil, then its tile. You can rename it, change its members, choose **Tile style** or delete it.
+- **Watch** — Open **Group talk**, select at least two cameras and tap **Save group** below the list. Enter a name and tap **Save**. Tap the group's bubble in the app or on a Wear OS tile, then hold the microphone or tap the handset. Long-press the bubble in the app to change members, then tap **Edit group** to rename, restyle or delete it.
 
 You can still talk to a temporary selection without saving it. Renaming or reordering cameras keeps groups intact. Removing a camera removes it from its groups. Groups with fewer than two cameras disappear.
 
 ## Pixel Watch and Wear OS
 
-<img src="docs/watch-menu.png" width="190" alt="Seven round camera bubbles in a honeycomb"> <img src="docs/watch-tile.png" width="190" alt="Wear OS tile with five cameras"> <img src="docs/watch-call.png" width="190" alt="Round push-to-talk microphone"> <img src="docs/watch-line.png" width="190" alt="Hands-free phone button">
+<img src="docs/watch-menu.png" width="190" alt="A group and six cameras in a honeycomb"> <img src="docs/watch-tile.png" width="190" alt="Wear OS tile with a Home group and four cameras"> <img src="docs/watch-call.png" width="190" alt="Round push-to-talk microphone"> <img src="docs/watch-line.png" width="190" alt="Hands-free phone button">
 
 The watch app runs on Wear OS 3 or later. You can [install it from your Android phone](#install-from-your-android-phone) or [use a computer](#install-with-adb). For settings transfer, use matching signed phone and watch builds from version 1.3 onward.
 
@@ -71,12 +75,12 @@ This is a one-time copy. Update both apps to transfer saved groups. **Restore** 
 
 ### Watch controls
 
-Tap a camera bubble to open its room. Scroll with the crown or swipe to find more cameras, **Group talk** and **Mode**. Each bubble uses the room's saved color, glyph and display preference.
+Tap a camera or group bubble to open its talk screen. Scroll with the crown or swipe to find more bubbles, **Group talk** and **Mode**.
 
 - **Push to talk** — Hold the microphone until it turns coral. Release to keep listening. On a single camera screen, a brief delay lets you start a swipe on the microphone.
 - **Open line** — Tap the handset to talk hands-free. Tap the crossed-out handset to close the line.
 - **Switch modes** — On a camera screen, swipe left or right to toggle between push-to-talk and open line. The watch remembers the mode. Switching closes an open line and keeps the same room selected with the microphone off.
-- **Switch rooms** — Swipe up for the next camera or down for the previous one. The list wraps at either end. Switching closes an open line and leaves the new microphone off. Existing push-to-talk listeners keep playing.
+- **Switch rooms** — Swipe up for the next camera or group in the watch grid, or down for the previous one. The list wraps at either end. Switching closes an open line and leaves the new microphone off. Existing push-to-talk listeners keep playing.
 - **Return or stop** — Tap the room name to return to the bubbles. Tap the stop icon below the meter to end all audio.
 
 For manual setup, choose **Add camera** and enter its name, address and Tapo password. This sideloading fallback uses a masked field on a protected screen. The Wear OS lint exception for direct password entry applies only to that setup method. Prefer phone transfer. If **Waiting for Wi-Fi** persists, open **Wi-Fi settings** below the room list.
@@ -105,9 +109,13 @@ Switching modes or leaving the intercom screen stops the microphone and closes a
 
 ## Edit tiles
 
-<img src="docs/edit.png" width="245" alt="Tile edit mode"> <img src="docs/style.png" width="226" alt="Color and display settings">
+<img src="docs/edit.png" width="245" alt="Tile edit mode"> <img src="docs/style.png" width="226" alt="Color, size and display settings"> <img src="docs/watch-style.png" width="190" alt="Watch group style preview">
 
-Tap the pencil to enter edit mode. Tap a tile to edit it or drag its dotted grip to change the order. Tapping the grip also lets you choose a position. **Tile style** offers 12 presets, a custom RGB picker, and searchable monochrome [Lucide](https://lucide.dev/) glyphs. Select **Both**, **Glyph** or **Title** for each tile. Tap **Apply**, then **Test & save**. Tap **Done** to return to the intercom.
+**Phone** — Tap the pencil. Drag a tile by its dotted grip, or tap the grip to choose any grid position. Tap the tile itself to edit it. Under **Tile style**, choose a preset or custom RGB color and search the [Lucide](https://lucide.dev/) glyphs. Tap **Apply**, then **Save** for a group or **Test & save** for a camera.
+
+**Watch** — Scroll to **Edit tiles** and select a camera or group. Choose **Move** to pick its position, or **Tile style** to change its appearance on the watch and all its Wear OS tiles. Choose a color preset or enter a six-digit hex color. Tap **Choose glyph** to browse or search. Tap **Apply** to save.
+
+Both apps let you show **Both**, **Glyph** or **Title** and choose **Small**, **Standard** or **Large**. Size changes tile height on the phone and relative bubble diameter on the watch. Watch bubbles adapt to the available space and keep their full touch area. [Copy settings to the watch](#copy-rooms-to-the-watch) to replace its grid with the phone's order and styles.
 
 ### Volume meters
 

@@ -19,25 +19,25 @@ public final class RoomWidget extends AppWidgetProvider {
         return context.getSharedPreferences("roomWidgets", Context.MODE_PRIVATE);
     }
 
-    static void refresh(Context context, List<Camera> cameras) {
+    static void refresh(Context context, List<TalkTarget> targets) {
         var manager = AppWidgetManager.getInstance(context);
         for (int id : manager.getAppWidgetIds(new ComponentName(context, RoomWidget.class))) {
-            render(context, manager, id, cameras);
+            render(context, manager, id, targets);
         }
     }
 
-    static void render(Context context, AppWidgetManager manager, int id, List<Camera> cameras) {
+    static void render(Context context, AppWidgetManager manager, int id, List<TalkTarget> targets) {
         String selected = bindings(context).getString(String.valueOf(id), null);
-        Camera room = null;
-        for (Camera c : cameras) if (c.id.equals(selected)) room = c;
+        TalkTarget room = null;
+        for (TalkTarget c : targets) if (c.id().equals(selected)) room = c;
         RemoteViews view = new RemoteViews(context.getPackageName(), R.layout.room_widget);
         Intent open;
         if (room == null) {
             view.setTextViewText(R.id.room_widget, context.getString(R.string.widget_choose));
             open = new Intent(context, RoomPicker.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
         } else {
-            view.setTextViewText(R.id.room_widget, room.name);
-            open = new Intent(context, MainActivity.class).putExtra(ROOM, room.id)
+            view.setTextViewText(R.id.room_widget, room.label());
+            open = new Intent(context, MainActivity.class).putExtra(ROOM, room.id())
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         }
         view.setOnClickPendingIntent(R.id.room_widget, PendingIntent.getActivity(context, id, open,
@@ -49,9 +49,9 @@ public final class RoomWidget extends AppWidgetProvider {
         var result = goAsync();
         new Thread(() -> {
             try {
-                List<Camera> rooms;
+                List<TalkTarget> rooms;
                 try {
-                    rooms = new CameraStore(context).load();
+                    rooms = new CameraStore(context).targets();
                 } catch (Exception unavailable) {
                     rooms = Collections.emptyList();
                 }

@@ -14,7 +14,6 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -22,7 +21,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -58,8 +56,12 @@ public final class MainActivity extends IntercomActivity {
         if (state == null) focusWidget(getIntent());
     }
 
+    @Override void tilesChanged() {
+        RoomWidget.refresh(this, grid());
+    }
+
     @Override void restored() {
-        RoomWidget.refresh(this, cameras);
+        tilesChanged();
         setTools(false, false);
     }
 
@@ -73,7 +75,7 @@ public final class MainActivity extends IntercomActivity {
         if (id == null) return;
         if (editing || selecting) setTools(false, false);
         for (Panel panel : panels) {
-            if (!panel.camera.id.equals(id)) continue;
+            if (!panel.target.id().equals(id)) continue;
             TileView tile = panel.tile;
             tile.post(() -> {
                 if (!tile.isAttachedToWindow()) return;
@@ -84,7 +86,7 @@ public final class MainActivity extends IntercomActivity {
             });
             return;
         }
-        RoomWidget.refresh(this, cameras);
+        tilesChanged();
     }
 
     @Override protected void onStop() {
@@ -292,51 +294,52 @@ public final class MainActivity extends IntercomActivity {
         list.addView(hint);
     }
 
-    private void groupShortcuts() {
-        HorizontalScrollView strip = new HorizontalScrollView(this);
-        strip.setHorizontalScrollBarEnabled(false);
-        LinearLayout row = row();
-        for (CameraGroup group : groups) {
-            Button shortcut = compact(group.name(), () -> {
-                endLine();
-                activeGroup = group;
-                selecting = true;
-                selection.clear();
-                selection.addAll(group.members(cameras));
-                rebuild();
-            });
-            shortcut.setContentDescription("Talk to group " + group.name());
-            pad(shortcut, 16, 0, 16, 0);
-            row.addView(shortcut, WRAP, dp(48));
-            row.addView(new View(this), dp(8), 1);
-        }
-        strip.addView(row);
-        list.addView(strip);
-        list.addView(new View(this), 1, dp(10));
+    private void selectGroup(CameraGroup group) {
+        endLine();
+        editing = false;
+        activeGroup = group;
+        selecting = true;
+        selection.clear();
+        selection.addAll(group.members(cameras));
+        rebuild();
     }
 
-    private void editGroup() {
+    private void editGroup(CameraGroup original, List<Camera> members) {
         if (held != null) return;
-        CameraGroup original = activeGroup;
-        List<Camera> members = new ArrayList<>(selection);
         LinearLayout form = column();
         pad(form, 24, 0, 24, 8);
         EditText name = groupNameField(form, original);
+        TileStyle[] draft = {original == null ? TileStyle.group() : original.style()};
+        form.addView(styleButton(name, draft, true), FILL, dp(48));
+        if (editing) {
+            for (Camera c : cameras) {
+                android.widget.CheckBox item = new android.widget.CheckBox(this);
+                item.setText(c.name);
+                item.setChecked(members.contains(c));
+                item.setOnCheckedChangeListener((v, checked) -> {
+                    if (checked) members.add(c);
+                    else members.remove(c);
+                });
+                form.addView(item, FILL, dp(48));
+            }
+        }
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(form);
         var builder = new AlertDialog.Builder(this).setTitle(original == null ? "Save group" : "Edit group")
-                .setView(form).setPositiveButton("Save", null).setNegativeButton("Cancel", null);
+                .setView(scroll).setPositiveButton("Save", null).setNegativeButton("Cancel", null);
         if (original != null) {
             builder.setNeutralButton("Delete", (d, w) -> new AlertDialog.Builder(this)
                     .setMessage("Delete " + original.name() + "? Cameras will be kept.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Delete", (dialog, which) -> {
-                        if (deleteGroup(original)) setTools(false, false);
+                        if (deleteGroup(original)) setTools(editing, false);
                     }).show());
         }
         AlertDialog dialog = builder.show();
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            if (saveGroup(original, name.getText().toString(), members)) {
+            if (saveGroup(original, name.getText().toString(), members, draft[0])) {
                 dialog.dismiss();
-                setTools(false, false);
+                setTools(editing, false);
             }
         });
     }
@@ -396,24 +399,23 @@ public final class MainActivity extends IntercomActivity {
         } else {
             if (selecting) {
                 groupSaveButton = compact(activeGroup == null ? "Save group" : "Edit group · " + activeGroup.name(),
-                        this::editGroup);
+                        () -> editGroup(activeGroup, new ArrayList<>(selection)));
                 groupSaveButton.setSingleLine(true);
                 groupSaveButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
                 list.addView(groupSaveButton, FILL, dp(48));
                 list.addView(new View(this), 1, dp(10));
-            } else if (!editing && !groups.isEmpty()) {
-                groupShortcuts();
             }
+            List<TalkTarget> targets = selecting ? new ArrayList<>(cameras) : grid();
             int columns = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
                     ? 2 : Math.max(2, Math.min(5, getResources().getConfiguration().screenWidthDp / 176));
             List<TileView> views = new ArrayList<>();
-            for (int i = 0; i < cameras.size(); i += columns) {
+            for (int i = 0; i < targets.size(); i += columns) {
                 LinearLayout row = row();
                 for (int col = 0; col < columns; col++) {
                     if (col > 0) row.addView(new View(this), dp(12), 1);
                     View cell = new View(this);
-                    if (i + col < cameras.size()) {
-                        Panel panel = new Panel(cameras.get(i + col));
+                    if (i + col < targets.size()) {
+                        Panel panel = new Panel(targets.get(i + col));
                         panels.add(panel);
                         views.add(panel.tile);
                         cell = panel.tile;
@@ -423,7 +425,7 @@ public final class MainActivity extends IntercomActivity {
                 list.addView(row);
                 list.addView(new View(this), 1, dp(12));
             }
-            if (editing) new TileOrder(this, scroll, views, cameras, this::move);
+            if (editing) new TileOrder(this, scroll, views, targets, this::move);
             else if (!selecting) {
                 String help = openLine ? "Tap to open a line. Tap again to close."
                         : "Hold to speak. Release to keep listening.";
@@ -500,23 +502,28 @@ public final class MainActivity extends IntercomActivity {
 
     private void move(int from, int to) {
         if (!editing || from == to) return;
-        List<Camera> updated = new ArrayList<>(cameras);
-        updated.add(to, updated.remove(from));
-        persist(updated);
+        if (moveTile(from, to)) rebuild();
     }
 
     private final class Panel {
-        final Camera camera;
+        final TalkTarget target;
+        final List<Camera> members;
         final TileView tile;
         BroadcastMark check;
 
-        Panel(Camera camera) {
-            this.camera = camera;
-            tile = new TileView(MainActivity.this, camera.name, camera.style, meter, editing);
+        Panel(TalkTarget target) {
+            this.target = target;
+            members = target.members(cameras);
+            tile = new TileView(MainActivity.this, target.name(), target.style(), meter, editing,
+                    target instanceof CameraGroup);
             if (editing) {
-                tile.setContentDescription("Edit " + camera.name);
-                tile.setOnClickListener(v -> edit(camera));
+                tile.setContentDescription("Edit " + target.label());
+                tile.setOnClickListener(v -> {
+                    if (target instanceof CameraGroup group) editGroup(group, new ArrayList<>(members));
+                    else edit((Camera) target);
+                });
             } else if (selecting) {
+                Camera camera = (Camera) target;
                 int color = camera.style.color();
                 check = new BroadcastMark(24, TileView.foreground(color), color);
                 FrameLayout.LayoutParams mark = new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.TOP | Gravity.END);
@@ -530,14 +537,33 @@ public final class MainActivity extends IntercomActivity {
                     refresh();
                 });
             } else {
-                bindTalk(tile, Collections.singletonList(camera));
-                if (cameras.size() > 1) tile.enableGroupShortcut(openLine,
-                        () -> setTools(false, true, camera));
+                bindTalk(tile, members);
+                if (cameras.size() > 1) tile.enableGroupShortcut(openLine, () -> {
+                    if (target instanceof CameraGroup group) selectGroup(group);
+                    else setTools(false, true, (Camera) target);
+                });
             }
         }
 
         void update() {
             if (editing) return;
+            if (target instanceof CameraGroup group) {
+                int live = 0, peak = -1;
+                for (Camera member : members) {
+                    var receiver = service == null ? null : service.receiver(member.id);
+                    if (receiver != null && receiver.live) {
+                        live++;
+                        peak = Math.max(peak, receiver.level);
+                    }
+                }
+                boolean talking = held == tile;
+                String status = talking ? talk.sendingCount() + " of " + members.size() + " live"
+                        : live == 0 ? "" : muted ? "Phone media muted" : live + " listening";
+                String action = openLine ? (talking ? "Close line to " : "Open line to ") : "Hold to talk to ";
+                show(action + "group " + group.name(), status, talking, live > 0, peak);
+                return;
+            }
+            Camera camera = (Camera) target;
             IntercomService.Receiver receiver = service == null ? null : service.receiver(camera.id);
             boolean live = receiver != null && receiver.live;
             boolean talking = held != null && destinations.contains(camera);
@@ -550,14 +576,17 @@ public final class MainActivity extends IntercomActivity {
                 action = included ? "Deselect " : "Select ";
                 check.setChecked(included);
                 tile.setAlpha(included ? 1f : .63f);
-            } else action = openLine ? (talking ? "Close line to " : "Open line to ") : "Hold to talk to ";
-            String description = action + camera.name;
+            } else action = openLine ? (held == tile ? "Close line to " : "Open line to ") : "Hold to talk to ";
+            show(action + camera.name, status, talking, live, live ? receiver.level : -1);
+        }
+
+        private void show(String description, String status, boolean talking, boolean live, int peak) {
             if (!android.text.TextUtils.equals(description, tile.getContentDescription())) tile.setContentDescription(description);
             if (Build.VERSION.SDK_INT >= 30 && !android.text.TextUtils.equals(status, tile.getStateDescription())) {
                 tile.setStateDescription(status);
             }
             tile.setEnabled(service != null && (!selecting || held == null));
-            tile.update(status, talking, live, live ? receiver.level : -1);
+            tile.update(status, talking, live, peak);
         }
     }
 
@@ -608,6 +637,17 @@ public final class MainActivity extends IntercomActivity {
         }, "tapo-login").start();
     }
 
+    private Button styleButton(EditText name, TileStyle[] draft, boolean group) {
+        Button appearance = button("Tile style", draft[0].color(), TileView.foreground(draft[0].color()));
+        appearance.setOnClickListener(v -> new Appearance(this, name.getText().toString().trim(), draft[0], meter, group,
+                style -> {
+                    draft[0] = style;
+                    appearance.setBackground(ripple(style.color()));
+                    appearance.setTextColor(TileView.foreground(style.color()));
+                }).show());
+        return appearance;
+    }
+
     private void edit(Camera original) {
         endLine();
         boolean adding = original == null;
@@ -617,13 +657,7 @@ public final class MainActivity extends IntercomActivity {
         form.addView(scan, FILL, dp(48));
         EditText name = field(form, "Camera name", "Kitchen", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         TileStyle[] draft = {adding ? TileStyle.initial(cameras.size()) : original.style};
-        Button appearance = button("Tile style", draft[0].color(), TileView.foreground(draft[0].color()));
-        appearance.setOnClickListener(v -> new Appearance(this, name.getText().toString().trim(), draft[0], meter,
-                style -> {
-                    draft[0] = style;
-                    appearance.setBackground(ripple(style.color()));
-                    appearance.setTextColor(TileView.foreground(style.color()));
-                }).show());
+        Button appearance = styleButton(name, draft, false);
         form.addView(appearance, FILL, dp(48));
         EditText host = field(form, "Local IP or hostname", "192.168.1.20", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         EditText pass = field(form, "Tapo account password", adding ? "Password" : "Leave blank to keep",
@@ -697,11 +731,8 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private boolean change(Camera original, Camera replacement) {
-        List<Camera> updated = new ArrayList<>(cameras);
-        if (replacement == null) updated.remove(original);
-        else if (original == null) updated.add(replacement);
-        else updated.set(updated.indexOf(original), replacement);
-        if (!persist(updated)) return false;
+        if (!changeCamera(original, replacement)) return false;
+        rebuild();
         if (service != null && original != null && service.receiver(original.id) != null) {
             if (replacement == null) {
                 service.forget(original.id);
@@ -712,12 +743,4 @@ public final class MainActivity extends IntercomActivity {
         }
         return true;
     }
-
-    private boolean persist(List<Camera> updated) {
-        if (!saveCameras(updated)) return false;
-        RoomWidget.refresh(this, cameras);
-        rebuild();
-        return true;
-    }
-
 }

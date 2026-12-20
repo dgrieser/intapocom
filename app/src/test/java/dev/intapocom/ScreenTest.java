@@ -185,7 +185,7 @@ public class ScreenTest {
         }
     }
 
-    @Test public void savedGroupShortcutRestoresSelectionWithoutOpeningMic() {
+    @Test public void groupTilePushesToMembersAndLongPressEditsSelection() {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
         try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity a = controller.get();
@@ -205,28 +205,79 @@ public class ScreenTest {
             field(dialog, "Group name").setText("Upstairs");
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
             assertEquals(1, a.groups.size());
-            assertFalse(a.saveGroup(null, "UPSTAIRS", a.cameras));
-            find(root, "Talk to group Upstairs").performClick();
+            assertFalse(a.saveGroup(null, "UPSTAIRS", a.cameras, TileStyle.group()));
+            View group = find(root, "Hold to talk to group Upstairs");
+            assertTrue(group instanceof TileView);
+            assertNotNull(find(group, a.glyphs.symbol("layers")));
             assertEquals(0, service.count());
+            shadowOf(Looper.getMainLooper()).idle();
+            touchAt(group, MotionEvent.ACTION_DOWN, group.getHeight() * .8f);
+            assertEquals(2, service.count());
+            touchAt(group, MotionEvent.ACTION_UP, group.getHeight() * .8f);
+            assertNull(service.receiver("c"));
+            find(root, "Stop all").performClick();
+            group.performLongClick();
             assertNotNull(find(root, "Deselect Hall"));
             assertNotNull(find(root, "Deselect Desk"));
-            assertNotNull(find(root, "Select Kitchen"));
-            View group = find(root, "Hold to talk to group");
-            touch(group, MotionEvent.ACTION_DOWN);
-            assertEquals(2, service.count());
-            touch(group, MotionEvent.ACTION_UP);
-            find(root, "Stop all").performClick();
             find(root, "Select Kitchen").performClick();
             find(root, "Deselect Hall").performClick();
             find(root, "Edit group · Upstairs").performClick();
             dialog = (AlertDialog) ShadowAlertDialog.getLatestDialog();
             field(dialog, "Group name").setText("Both");
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
-            find(root, "Talk to group Both").performClick();
+            find(root, "Hold to talk to group Both").performLongClick();
             assertNotNull(find(root, "Select Hall"));
             assertNotNull(find(root, "Deselect Desk"));
             assertNotNull(find(root, "Deselect Kitchen"));
             assertEquals(1, a.groups.size());
+        }
+    }
+
+    @Test public void editMoveAndOpenGroupLikeACamera() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(android.Manifest.permission.RECORD_AUDIO);
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            configure(a);
+            a.store = new CameraStore(a) {
+                @Override void save(List<Camera> items, List<CameraGroup> groups) {}
+            };
+            assertTrue(a.saveGroup(null, "Upstairs", a.cameras, TileStyle.group()));
+            String id = a.groups.get(0).id();
+            View root = a.getWindow().getDecorView();
+            find(root, "Edit tiles").performClick();
+            find(root, "Move Upstairs").performClick();
+            AlertDialog positions = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            positions.getListView().performItemClick(null, 0, 0);
+            shadowOf(Looper.getMainLooper()).idle();
+            assertEquals(id, a.grid().get(0).id());
+            find(root, "Edit Group · Upstairs").performClick();
+            AlertDialog edit = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            field(edit, "Group name").setText("Home");
+            find(edit.getWindow().getDecorView(), "Tile style").performClick();
+            AlertDialog style = (AlertDialog) ShadowAlertDialog.getLatestDialog();
+            View options = style.getWindow().getDecorView();
+            find(options, "Large").performClick();
+            find(options, "Title").performClick();
+            find(options, "Lime").performClick();
+            style.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            shadowOf(Looper.getMainLooper()).idle();
+            edit.getButton(AlertDialog.BUTTON_POSITIVE).performClick();
+            assertEquals(id, a.grid().get(0).id());
+            assertEquals(new TileStyle(TileStyle.COLORS[5], "users", TileStyle.Display.TITLE, TileStyle.Size.LARGE),
+                    a.grid().get(0).style());
+            find(root, "Done").performClick();
+            find(root, "Open line").performClick();
+            View group = find(root, "Open line to group Home");
+            assertNull(find(group, a.glyphs.symbol("users")));
+            assertNotNull(find(group, a.glyphs.symbol("layers")));
+            assertTrue(group.getMinimumHeight() > find(root, "Open line to Desk").getMinimumHeight());
+            assertEquals(0, service.count());
+            group.performClick();
+            assertEquals(2, service.count());
+            find(root, "Close line to group Home").performClick();
+            assertEquals(0, service.count());
+            assertTrue(a.changeCamera(a.cameras.get(0), null));
+            assertTrue(a.groups.isEmpty());
         }
     }
 

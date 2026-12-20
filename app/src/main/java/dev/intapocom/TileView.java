@@ -29,13 +29,18 @@ final class TileView extends FrameLayout {
         return Color.luminance(color) > 0.21 ? 0xff0c1721 : Color.WHITE;
     }
 
-    TileView(UiActivity ui, String name, TileStyle style, TileStyle.Meter type, boolean edit) {
+    TileView(UiActivity ui, String name, TileStyle style, TileStyle.Meter type, boolean edit, boolean group) {
         super(ui);
         this.ui = ui;
         ink = foreground(style.color());
         surface = ui.shape(style.color(), 22);
         setBackground(new RippleDrawable(ColorStateList.valueOf(ink & 0x22ffffff), surface, null));
-        setMinimumHeight(ui.dp(174));
+        int scale = switch (style.size()) {
+            case SMALL -> -1;
+            case STANDARD -> 0;
+            case LARGE -> 1;
+        };
+        setMinimumHeight(ui.dp(174 + 44 * scale));
         setFocusable(true);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
         content = ui.column();
@@ -43,7 +48,7 @@ final class TileView extends FrameLayout {
         content.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         ui.pad(content, 9, edit ? 32 : 20, 9, 20);
         if (style.display() != TileStyle.Display.TITLE) {
-            int size = style.display() == TileStyle.Display.GLYPH ? 50 : 36;
+            int size = (style.display() == TileStyle.Display.GLYPH ? 50 : 36) + scale * 6;
             glyph = ui.glyphs.icon(ui, style.glyph(), size, ink);
             content.addView(glyph, FILL, ui.dp(size + 6));
         }
@@ -66,6 +71,15 @@ final class TileView extends FrameLayout {
         content.addView(meter, level);
         addView(content, new LayoutParams(FILL, WRAP, Gravity.CENTER));
 
+        if (group) {
+            TextView badge = ui.glyphs.icon(ui, "layers", 16, style.color());
+            badge.setBackground(ui.shape(ink, 14));
+            LayoutParams mark = new LayoutParams(ui.dp(28), ui.dp(28),
+                    Gravity.TOP | (edit ? Gravity.CENTER_HORIZONTAL : Gravity.END));
+            mark.topMargin = ui.dp(9);
+            if (!edit) mark.setMarginEnd(ui.dp(10));
+            addView(badge, mark);
+        }
         if (edit) {
             addView(ui.glyphs.icon(ui, "pencil", 17, ink),
                     new LayoutParams(ui.dp(44), ui.dp(44), Gravity.TOP | Gravity.START));

@@ -22,15 +22,41 @@ public class BackupTest {
     @Test public void groupsRoundTripAndFollowIdsAcrossRenameAndRemoval() throws Exception {
         Camera desk = new Camera("three", "Desk", "desk.local", "demo");
         List<Camera> all = List.of(hall, room, desk);
-        CameraGroup group = CameraGroup.from("Upstairs", all);
+        TileStyle style = new TileStyle(0xff345678, "house", TileStyle.Display.GLYPH, TileStyle.Size.SMALL);
+        CameraGroup group = new CameraGroup("group:test", "Upstairs", List.of(hall.id, room.id, desk.id), style, 1);
         var saved = new Backup.Settings(all, TileStyle.Meter.DOTS, false, List.of(group));
         byte[] file = Backup.encrypt(saved, password);
         assertFalse(new String(file, StandardCharsets.ISO_8859_1).contains(group.name()));
         assertEquals(saved.groups(), Backup.decrypt(new ByteArrayInputStream(file), password).groups());
         Camera renamed = new Camera(desk.id, "Office", "new.local", "demo");
-        var remaining = CameraGroup.retain(saved.groups(), List.of(renamed, room));
+        var remaining = CameraStore.Rooms.fromOrder(List.of(renamed, group, room)).groups();
+        assertEquals(style, remaining.get(0).style());
+        assertEquals(group.id(), remaining.get(0).id());
+        assertEquals(1, remaining.get(0).position());
         assertEquals(List.of(renamed, room), remaining.get(0).members(List.of(renamed, room)));
-        assertTrue(CameraGroup.retain(remaining, List.of(room)).isEmpty());
+        assertTrue(CameraStore.Rooms.fromOrder(List.of(group, room)).groups().isEmpty());
+    }
+
+    @Test public void legacyGroupsHaveStableIdsAcrossReadersAndMixedOrderSurvivesRemoval() throws Exception {
+        JSONArray cameras = Camera.encode(layout.cameras());
+        for (int i = 0; i < cameras.length(); i++) cameras.getJSONObject(i).remove("size");
+        JSONObject old = new JSONObject().put("name", "Upstairs").put("ids", new JSONArray(List.of(hall.id, room.id)));
+        String json = new JSONObject().put("cameras", cameras).put("groups", new JSONArray().put(old)).toString();
+        var loaded = CameraStore.decode(json);
+        var group = loaded.groups().get(0);
+        assertEquals(group, CameraStore.decode(json).groups().get(0));
+        assertEquals(TileStyle.Size.STANDARD, loaded.cameras().get(0).style.size());
+        assertEquals(TileStyle.group(), group.style());
+        var second = CameraGroup.from("House", layout.cameras());
+        var order = CameraStore.Rooms.fromOrder(List.of(second, room, group, hall));
+        assertEquals(0, order.groups().get(0).position());
+        assertEquals(2, order.groups().get(1).position());
+        assertEquals(group.ids(), order.groups().get(1).ids());
+        assertEquals(List.of(second.id(), room.id, group.id(), hall.id),
+                TalkTarget.ordered(order.cameras(), order.groups()).stream().map(TalkTarget::id).toList());
+        var removed = CameraStore.Rooms.fromOrder(List.of(room, order.groups().get(1), hall));
+        assertEquals(1, removed.groups().get(0).position());
+        assertEquals(group.id(), removed.groups().get(0).id());
     }
 
     @Test public void oldLocalDataLoadsAndMalformedMembershipsAreRejected() throws Exception {

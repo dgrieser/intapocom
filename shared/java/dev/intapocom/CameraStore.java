@@ -11,8 +11,11 @@ import org.json.JSONObject;
 import org.json.JSONTokener;
 
 import java.security.KeyStore;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -39,10 +42,34 @@ class CameraStore {
         return generator.generateKey();
     }
 
-    record Rooms(List<Camera> cameras, List<CameraGroup> groups) {}
+    record Rooms(List<Camera> cameras, List<CameraGroup> groups) {
+        static Rooms fromOrder(List<TalkTarget> order) {
+            List<Camera> updated = new ArrayList<>();
+            Set<String> valid = new HashSet<>();
+            for (TalkTarget target : order) {
+                if (target instanceof Camera c) {
+                    updated.add(c);
+                    valid.add(c.id);
+                }
+            }
+            List<CameraGroup> saved = new ArrayList<>();
+            int position = 0;
+            for (TalkTarget target : order) {
+                if (target instanceof CameraGroup group) {
+                    List<String> remaining = new ArrayList<>(group.ids());
+                    remaining.retainAll(valid);
+                    if (remaining.size() < 2) continue;
+                    saved.add(new CameraGroup(group.id(), group.name(), remaining, group.style(), position));
+                }
+                position++;
+            }
+            return new Rooms(updated, saved);
+        }
+    }
 
-    List<Camera> load() throws Exception {
-        return loadRooms().cameras();
+    List<TalkTarget> targets() throws Exception {
+        Rooms rooms = loadRooms();
+        return TalkTarget.ordered(rooms.cameras(), rooms.groups());
     }
 
     Rooms loadRooms() throws Exception {

@@ -27,20 +27,23 @@ final class Appearance {
     private final UiActivity ui;
     private final String name;
     private final TileStyle.Meter meter;
+    private final boolean group;
     private final Consumer<TileStyle> apply;
     private TileStyle style;
-    private final LinearLayout preview, choices, palette;
+    private final LinearLayout preview, choices, sizes, palette;
     private final Button glyph, custom;
 
-    Appearance(UiActivity ui, String name, TileStyle current, TileStyle.Meter meter, Consumer<TileStyle> apply) {
+    Appearance(UiActivity ui, String name, TileStyle current, TileStyle.Meter meter, boolean group, Consumer<TileStyle> apply) {
         this.ui = ui;
-        this.name = name.isEmpty() ? "Camera" : name;
+        this.group = group;
+        this.name = name.isEmpty() ? (group ? "Group" : "Camera") : name;
         this.style = current;
         this.meter = meter;
         this.apply = apply;
         preview = ui.row();
         preview.setGravity(Gravity.CENTER);
         choices = ui.row();
+        sizes = ui.row();
         palette = ui.column();
         glyph = ui.button("Choose glyph", CARD, MINT);
         glyph.setOnClickListener(v -> chooseGlyph());
@@ -62,6 +65,8 @@ final class Appearance {
         form.addView(choices);
         form.addView(new View(ui), 1, ui.dp(8));
         form.addView(glyph, FILL, ui.dp(48));
+        section(form, "Tile size");
+        form.addView(sizes);
         section(form, "Tile color");
         form.addView(palette);
         form.addView(custom, FILL, ui.dp(48));
@@ -74,7 +79,7 @@ final class Appearance {
 
     private void render() {
         preview.removeAllViews();
-        TileView tile = new TileView(ui, name, style, meter, false);
+        TileView tile = new TileView(ui, name, style, meter, false, group);
         tile.meter.preview();
         tile.setContentDescription(name);
         preview.addView(tile, ui.dp(170), WRAP);
@@ -90,10 +95,23 @@ final class Appearance {
             ui.pad(option, 0, 0, 0, 0);
             option.setTextSize(15);
             option.setOnClickListener(v -> {
-                style = new TileStyle(style.color(), style.glyph(), type);
+                style = new TileStyle(style.color(), style.glyph(), type, style.size());
                 render();
             });
             choices.addView(option, new LinearLayout.LayoutParams(0, ui.dp(48), 1));
+        }
+        sizes.removeAllViews();
+        for (TileStyle.Size size : TileStyle.Size.values()) {
+            boolean on = size == style.size();
+            Button option = ui.button(size.label(), on ? 0xff244745 : CARD, on ? MINT : MUTED);
+            option.setSelected(on);
+            ui.pad(option, 0, 0, 0, 0);
+            option.setTextSize(15);
+            option.setOnClickListener(v -> {
+                style = new TileStyle(style.color(), style.glyph(), style.display(), size);
+                render();
+            });
+            sizes.addView(option, new LinearLayout.LayoutParams(0, ui.dp(48), 1));
         }
         glyph.setText(ui.getString(R.string.glyph_name, style.glyph().replace('-', ' ')));
         glyph.setContentDescription("Choose glyph");
@@ -122,7 +140,7 @@ final class Appearance {
     }
 
     private void color(int value) {
-        style = new TileStyle(value, style.glyph(), style.display());
+        style = new TileStyle(value, style.glyph(), style.display(), style.size());
         render();
     }
 
@@ -183,7 +201,7 @@ final class Appearance {
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Choose glyph").setView(form)
                 .setNegativeButton("Cancel", null).create();
         grid.setOnItemClickListener((parent, view, pos, id) -> {
-            style = new TileStyle(style.color(), adapter.getItem(pos), style.display());
+            style = new TileStyle(style.color(), adapter.getItem(pos), style.display(), style.size());
             render();
             dialog.dismiss();
         });

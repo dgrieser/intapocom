@@ -17,7 +17,7 @@ final class TileOrder implements View.OnDragListener {
     private final UiActivity ui;
     private final ScrollView scroll;
     private final List<TileView> views;
-    private final List<Camera> cameras;
+    private final List<TalkTarget> targets;
     private final BiConsumer<Integer, Integer> move;
     private int from, target = -1;
     private float x, y;
@@ -35,12 +35,12 @@ final class TileOrder implements View.OnDragListener {
         }
     };
 
-    TileOrder(UiActivity ui, ScrollView scroll, List<TileView> views, List<Camera> cameras,
+    TileOrder(UiActivity ui, ScrollView scroll, List<TileView> views, List<TalkTarget> targets,
               BiConsumer<Integer, Integer> move) {
         this.ui = ui;
         this.scroll = scroll;
         this.views = views;
-        this.cameras = cameras;
+        this.targets = targets;
         this.move = move;
         scroll.setOnDragListener(this);
         for (int i = 0; i < views.size(); i++) bind(i);
@@ -54,9 +54,9 @@ final class TileOrder implements View.OnDragListener {
             return;
         }
         tile.grip.setOnClickListener(v -> {
-            String[] positions = new String[cameras.size()];
-            for (int i = 0; i < positions.length; i++) positions[i] = (i + 1) + "   " + cameras.get(i).name;
-            new AlertDialog.Builder(ui).setTitle("Move " + cameras.get(index).name + " to")
+            String[] positions = new String[targets.size()];
+            for (int i = 0; i < positions.length; i++) positions[i] = (i + 1) + "   " + targets.get(i).label();
+            new AlertDialog.Builder(ui).setTitle("Move " + targets.get(index).label() + " to")
                     .setItems(positions, (d, to) -> move.accept(index, to)).show();
         });
         int slop = ViewConfiguration.get(ui).getScaledTouchSlop();

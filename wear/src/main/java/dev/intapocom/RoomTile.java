@@ -21,10 +21,12 @@ import androidx.wear.tiles.TileService;
 import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 
+import org.json.JSONArray;
+import org.json.JSONException;
+
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -52,41 +54,57 @@ public abstract class RoomTile extends TileService {
         for (var service : SLOTS) getUpdater(context).requestUpdate(service);
     }
 
-    static void assign(Context context, int slot, List<Camera> cameras) {
+    static void assign(Context context, int slot, List<? extends TalkTarget> targets) {
         var edit = context.getSharedPreferences("roomTiles", MODE_PRIVATE).edit().remove("slot" + slot);
-        Set<String> ids = new HashSet<>();
-        for (Camera c : cameras) ids.add(c.id);
-        edit.putStringSet("rooms" + slot, ids.isEmpty() ? null : ids).apply();
+        JSONArray ids = new JSONArray();
+        for (TalkTarget target : targets) ids.put(target.id());
+        edit.remove("rooms" + slot).putString("order" + slot, targets.isEmpty() ? null : ids.toString()).apply();
         getUpdater(context).requestUpdate(SLOTS.get(slot));
     }
 
-    static List<Camera> rooms(Context context, int slot, List<Camera> cameras) {
+    static <T extends TalkTarget> List<T> rooms(Context context, int slot, List<T> targets) {
         var prefs = context.getSharedPreferences("roomTiles", MODE_PRIVATE);
         Set<String> ids = prefs.getStringSet("rooms" + slot, null);
-        List<Camera> result = new ArrayList<>();
+        List<T> result = new ArrayList<>();
+        String order = prefs.getString("order" + slot, null);
+        if (order != null) {
+            try {
+                JSONArray list = new JSONArray(order);
+                for (int i = 0; i < list.length() && result.size() < Honeycomb.CAPACITY; i++) {
+                    String id = list.getString(i);
+                    for (T target : targets) {
+                        if (target.id().equals(id) && !result.contains(target)) result.add(target);
+                    }
+                }
+            } catch (JSONException invalid) {
+                return new ArrayList<>();
+            }
+            return result;
+        }
+        // v1.5.0 saved a set and followed the camera grid order.
         if (ids != null) {
-            for (Camera c : cameras) {
-                if (ids.contains(c.id)) result.add(c);
+            for (T c : targets) {
+                if (ids.contains(c.id())) result.add(c);
                 if (result.size() == Honeycomb.CAPACITY) break;
             }
             return result;
         }
         // Keep the room pinned by older versions first, then fill the remaining bubbles.
-        Camera pinned = selected(context, slot, cameras);
+        T pinned = selected(context, slot, targets);
         if (pinned != null) result.add(pinned);
         else if (prefs.contains("slot" + slot)) return result; // A removed pin needs a new choice.
         int start = slot * Honeycomb.CAPACITY;
-        if (start >= cameras.size()) start = 0;
-        for (int i = start; i < cameras.size() && result.size() < Honeycomb.CAPACITY; i++) {
-            if (cameras.get(i) != pinned) result.add(cameras.get(i));
+        if (start >= targets.size()) start = 0;
+        for (int i = start; i < targets.size() && result.size() < Honeycomb.CAPACITY; i++) {
+            if (targets.get(i) != pinned) result.add(targets.get(i));
         }
         return result;
     }
 
-    static Camera selected(Context context, int slot, List<Camera> cameras) {
+    static <T extends TalkTarget> T selected(Context context, int slot, List<T> targets) {
         String id = context.getSharedPreferences("roomTiles", MODE_PRIVATE)
                 .getString("slot" + slot, null);
-        for (Camera c : cameras) if (c.id.equals(id)) return c;
+        for (T c : targets) if (c.id().equals(id)) return c;
         return null;
     }
 
@@ -104,18 +122,18 @@ public abstract class RoomTile extends TileService {
         var device = request.getDeviceConfiguration();
         int side = Math.min(device.getScreenWidthDp(), device.getScreenHeightDp());
         return Futures.submit(() -> {
-            List<Camera> cameras;
+            List<TalkTarget> targets;
             try {
-                cameras = new CameraStore(this).load();
+                targets = new CameraStore(this).targets();
             } catch (Exception unavailable) {
-                cameras = Collections.emptyList();
+                targets = Collections.emptyList();
             }
-            return layout(rooms(this, slot, cameras), slot, side > 0 ? side : 192);
+            return layout(rooms(this, slot, targets), slot, side > 0 ? side : 192);
         }, worker);
     }
 
-    Tile layout(List<Camera> rooms, int slot, int side) {
-        Honeycomb grid = new Honeycomb(side, rooms.size());
+    Tile layout(List<? extends TalkTarget> rooms, int slot, int side) {
+        Honeycomb grid = new Honeycomb(side, rooms);
         Set<String> icons = new LinkedHashSet<>();
         Box.Builder root = new Box.Builder().setWidth(expand()).setHeight(expand());
         if (rooms.isEmpty()) {
@@ -132,7 +150,7 @@ public abstract class RoomTile extends TileService {
                 cluster.addContent(new Box.Builder().setWidth(dp(cell.left() + grid.diameter))
                         .setHeight(dp(cell.top() + grid.diameter))
                         .setHorizontalAlignment(HORIZONTAL_ALIGN_END).setVerticalAlignment(VERTICAL_ALIGN_BOTTOM)
-                        .addContent(bubble(rooms.get(i), grid.diameter, icons)).build());
+                        .addContent(bubble(rooms.get(i), grid, icons)).build());
             }
             root.addContent(cluster.build());
         }
@@ -140,13 +158,14 @@ public abstract class RoomTile extends TileService {
                 .setTileTimeline(Timeline.fromLayoutElement(root.build())).build();
     }
 
-    private Box bubble(Camera room, int size, Set<String> icons) {
-        int fill = room.style.color(), ink = Honeycomb.ink(fill);
-        TileStyle.Display display = room.style.display();
+    private Box bubble(TalkTarget room, Honeycomb grid, Set<String> icons) {
+        int size = grid.bubbleSize(room.style());
+        int fill = room.style().color(), ink = Honeycomb.ink(fill);
+        TileStyle.Display display = room.style().display();
         Column.Builder content = new Column.Builder().setWidth(dp(size * .82f))
                 .setHorizontalAlignment(HORIZONTAL_ALIGN_CENTER);
         if (display != TileStyle.Display.TITLE) {
-            String id = (ink == UiActivity.WHITE ? "light-" : "dark-") + room.style.glyph();
+            String id = (ink == UiActivity.WHITE ? "light-" : "dark-") + room.style().glyph();
             icons.add(id);
             int icon = Honeycomb.iconSize(size, display);
             content.addContent(new Image.Builder().setResourceId(id)
@@ -159,15 +178,33 @@ public abstract class RoomTile extends TileService {
                 Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
                 label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                 label.setTextSize(font);
-                while (font > 9 && label.measureText(room.name) > size * .80f) label.setTextSize(--font);
+                while (font > 9 && label.measureText(room.name()) > size * .80f) label.setTextSize(--font);
             }
-            content.addContent(text(room.name, font, ink, titleOnly ? 2 : 1));
+            content.addContent(text(room.name(), font, ink, titleOnly ? 2 : 1));
         }
-        return new Box.Builder().setWidth(dp(size)).setHeight(dp(size))
-                .setModifiers(link("Talk to " + room.name, ROOM, room.id, 0, size / 2f))
-                .addContent(new Image.Builder().setResourceId("disk").setWidth(dp(size)).setHeight(dp(size))
-                        .setColorFilter(new ColorFilter.Builder().setTint(argb(fill)).build()).build())
-                .addContent(content.build()).build();
+        Box.Builder face = new Box.Builder().setWidth(dp(size)).setHeight(dp(size))
+                .addContent(disk(size, fill)).addContent(content.build());
+        if (room instanceof CameraGroup) {
+            int badge = Honeycomb.badgeSize(size);
+            icons.add("light-layers");
+            Box mark = new Box.Builder().setWidth(dp(badge)).setHeight(dp(badge))
+                    .addContent(disk(badge, UiActivity.CARD))
+                    .addContent(new Image.Builder().setResourceId("light-layers")
+                            .setWidth(dp(badge * .7f)).setHeight(dp(badge * .7f)).build()).build();
+            int inset = Honeycomb.badgeInset(size);
+            face.addContent(new Box.Builder().setWidth(dp(size - 2 * inset)).setHeight(dp(size - 2 * inset))
+                    .setHorizontalAlignment(HORIZONTAL_ALIGN_END).setVerticalAlignment(VERTICAL_ALIGN_TOP)
+                    .addContent(mark).build());
+        }
+        String label = (room instanceof CameraGroup ? "Talk to group " : "Talk to ") + room.name();
+        return new Box.Builder().setWidth(dp(grid.diameter)).setHeight(dp(grid.diameter))
+                .setModifiers(link(label, ROOM, room.id(), 0, grid.diameter / 2f))
+                .addContent(face.build()).build();
+    }
+
+    private static Image disk(int size, int fill) {
+        return new Image.Builder().setResourceId("disk").setWidth(dp(size)).setHeight(dp(size))
+                .setColorFilter(new ColorFilter.Builder().setTint(argb(fill)).build()).build();
     }
 
     private static Text text(String title, int size, int ink, int lines) {

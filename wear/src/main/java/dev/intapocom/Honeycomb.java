@@ -12,17 +12,42 @@ final class Honeycomb {
 
     final List<Cell> cells = new ArrayList<>();
     final int diameter, height, firstScreenHeight;
+    private final boolean hasLarge;
+
+    Honeycomb(int side, List<? extends TalkTarget> targets) {
+        this(side, targets.size(), targets.stream().anyMatch(t -> t.style().size() == TileStyle.Size.LARGE));
+    }
+
+    // Keep the full cell tappable. On dense screens a large bubble fills the cell
+    // and its neighbors scale down instead of colliding or disappearing off the edge.
+    int bubbleSize(TileStyle style) {
+        return switch (style.size()) {
+            case SMALL -> Math.max(40, diameter * (hasLarge ? 75 : 82) / 100);
+            case STANDARD -> hasLarge ? diameter * 89 / 100 : diameter;
+            case LARGE -> diameter;
+        };
+    }
+
+    static int badgeSize(int size) { return Math.max(12, size * 27 / 100); }
+
+    static int badgeInset(int size) { return Math.round(size * .075f); }
+
 
     Honeycomb(int side, int count) {
+        this(side, count, false);
+    }
+
+    private Honeycomb(int side, int count, boolean hasLarge) {
+        this.hasLarge = hasLarge;
         int percent = switch (count) {
-            case 1 -> 46;
-            case 2 -> 40;
+            case 1 -> hasLarge ? 58 : 46;
+            case 2 -> hasLarge ? 45 : 40;
             case 3 -> 35;
             case 4 -> 32;
             case 5 -> 29; // The widest row sits below the equator.
             default -> 30;
         };
-        diameter = Math.min(96, Math.max(48, side * percent / 100));
+        diameter = Math.min(hasLarge ? 116 : 96, Math.max(48, side * percent / 100));
         int pitch = diameter + Math.max(3, side / 48);
         double rise = pitch * Math.sqrt(3) / 2;
         // A diamond for four. Larger collections continue 2, 3, 2, 3 … below the fold.
