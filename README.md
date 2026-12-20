@@ -22,7 +22,7 @@ Shortcuts never start audio by themselves. Widget and tile assignments stay on e
 
 <img src="docs/groups.png" width="225" alt="Downstairs and All rooms group tiles mixed with phone cameras"> <img src="docs/group.png" width="225" alt="Two selected cameras and the Save group button"> <img src="docs/watch-group.png" width="190" alt="Save a group on the watch">
 
-Group tiles have a **stacked layers badge** on the phone and a **dotted inner ring** on the watch, including Wear OS tiles. Both markers stay visible when you change the glyph or hide the title.
+Group tiles have a **stacked layers badge** on the phone and a **thin inner ring** on the watch, including Wear OS tiles. Both markers stay visible when you change the glyph or hide the title.
 
 - **Phone** — Tap the broadcast icon beside the pencil, select at least two cameras, then tap **Save group** and name it. Hold the lower part of the group tile to talk, or tap it in **Open line** mode. To change the group, tap the pencil, then its tile. You can rename it, change its members, choose **Tile style** or delete it.
 - **Watch** — Open **Group talk**, select at least two cameras and tap **Save group** below the list. Enter a name and tap **Save**. Tap the group's bubble in the app or on a Wear OS tile, then hold the microphone or tap the handset. Long-press the bubble in the app to change members, then tap **Edit group** to rename, restyle or delete it.
