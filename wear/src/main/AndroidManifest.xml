@@ -25,28 +25,28 @@
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview"/>
         </service>
         <service android:name=".RoomTile$Two" android:exported="true"
             android:label="Intapocom 2" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview"/>
         </service>
         <service android:name=".RoomTile$Three" android:exported="true"
             android:label="Intapocom 3" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview"/>
         </service>
         <service android:name=".RoomTile$Four" android:exported="true"
             android:label="Intapocom 4" android:permission="com.google.android.wearable.permission.BIND_TILE_PROVIDER">
             <intent-filter>
                 <action android:name="androidx.wear.tiles.action.BIND_TILE_PROVIDER"/>
             </intent-filter>
-            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/icon"/>
+            <meta-data android:name="androidx.wear.tiles.PREVIEW" android:resource="@drawable/tile_preview"/>
         </service>
         <service android:name=".IntercomShortcut" android:exported="true" android:icon="@drawable/wave"
             android:permission="com.google.android.wearable.permission.BIND_COMPLICATION_PROVIDER">

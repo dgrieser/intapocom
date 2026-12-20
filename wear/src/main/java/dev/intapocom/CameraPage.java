@@ -9,21 +9,23 @@ import android.widget.LinearLayout;
 
 import java.util.function.IntConsumer;
 
-/** A stationary call screen. A drag cancels the control under the finger before changing rooms. */
+/** Cancel the control under the finger before switching rooms or talk modes. */
 @android.annotation.SuppressLint("ViewConstructor") // Built with the current room and its navigation callback.
 final class CameraPage extends LinearLayout {
     private final int slop, index, count, accent;
     private final IntConsumer select;
+    private final Runnable switchMode;
     private final Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private float startX, startY;
     private boolean dragging, multiTouch;
 
-    CameraPage(Context context, int index, int count, int accent, IntConsumer select) {
+    CameraPage(Context context, int index, int count, int accent, IntConsumer select, Runnable switchMode) {
         super(context);
         this.index = index;
         this.count = count;
         this.accent = accent;
         this.select = select;
+        this.switchMode = switchMode;
         slop = ViewConfiguration.get(context).getScaledTouchSlop();
         setOrientation(VERTICAL);
         setWillNotDraw(false);
@@ -44,7 +46,6 @@ final class CameraPage extends LinearLayout {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
-        if (count < 2) return super.dispatchTouchEvent(event);
         int action = event.getActionMasked();
         if (action == MotionEvent.ACTION_DOWN) {
             startX = event.getX();
@@ -63,9 +64,12 @@ final class CameraPage extends LinearLayout {
         }
         if (!dragging) {
             super.dispatchTouchEvent(event);
-        } else if (action == MotionEvent.ACTION_UP && !multiTouch
-                && Math.abs(dy) > getHeight() / 6f && Math.abs(dy) > Math.abs(dx) * 1.4f) {
-            select.accept(Math.floorMod(index + (dy < 0 ? 1 : -1), count));
+        } else if (action == MotionEvent.ACTION_UP && !multiTouch) {
+            if (count > 1 && Math.abs(dy) > getHeight() / 6f && Math.abs(dy) > Math.abs(dx) * 1.4f) {
+                select.accept(Math.floorMod(index + (dy < 0 ? 1 : -1), count));
+            } else if (Math.abs(dx) > getWidth() / 6f && Math.abs(dx) > Math.abs(dy) * 1.4f) {
+                switchMode.run();
+            }
         }
         return true;
     }

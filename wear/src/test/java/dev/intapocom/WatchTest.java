@@ -75,6 +75,8 @@ public class WatchTest {
         assertSame(second, RoomTile.selected(app, 1, reordered));
         assertNull(RoomTile.selected(app, 0, List.of(second)));
         assertNull(RoomTile.selected(app, 2, reordered));
+        assertEquals(List.of(first, second), RoomTile.rooms(app, 0, reordered));
+        assertTrue(RoomTile.rooms(app, 0, List.of(second)).isEmpty());
     }
 
     @Test public void buttonFitsAndReleaseKeepsListening() {
@@ -169,11 +171,51 @@ public class WatchTest {
         }
     }
 
+    @Test public void horizontalSwipesChangeModeEvenWithOnlyOneCamera() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            a.cameras = List.of(a.cameras.get(0));
+            find(root, "Talk to Kitchen").performClick();
+            idle();
+            swipe(root, -1, 0);
+            shadowOf(Looper.getMainLooper()).idleFor(250, TimeUnit.MILLISECONDS);
+            assertNotNull(find(root, "‹  Kitchen"));
+            assertTrue(a.store.openLine(false));
+            assertEquals(0, service.count());
+            find(root, "Open line").performClick();
+            assertEquals(1, service.count());
+            swipe(root, 1, 0);
+            assertNotNull(find(root, "Hold to talk"));
+            assertFalse(a.store.openLine(true));
+            assertNull(a.held);
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void diagonalDragDoesNotChangeModeOrCamera() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            find(root, "Talk to Kitchen").performClick();
+            idle();
+            swipe(root, 1, -1);
+            assertNotNull(find(root, "‹  Kitchen"));
+            assertNotNull(find(root, "Hold to talk"));
+            assertEquals(0, service.count());
+        }
+    }
+
     private static void swipe(View root, int direction) {
+        swipe(root, 0, direction);
+    }
+
+    private static void swipe(View root, int horizontal, int vertical) {
         int x = root.getWidth() / 2, y = root.getHeight() / 2;
         int[] actions = {MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP};
         for (int i = 0; i < actions.length; i++) {
-            MotionEvent event = MotionEvent.obtain(0, i * 50, actions[i], x, y + direction * i * y / 3, 0);
+            MotionEvent event = MotionEvent.obtain(0, i * 50, actions[i],
+                    x + horizontal * i * x / 3, y + vertical * i * y / 3, 0);
             root.dispatchTouchEvent(event);
             event.recycle();
         }
@@ -195,6 +237,39 @@ public class WatchTest {
             kitchen.performClick();
             assertNull(find(kitchen, broadcast));
             assertNotNull(find(root, "All cameras"));
+            assertEquals(0, service.count());
+        }
+    }
+
+    @Test public void watchGroupCanBeSavedRecalledAndDeletedWithoutStartingAudio() {
+        try (var controller = Robolectric.buildActivity(MainActivity.class).setup()) {
+            MainActivity a = controller.get();
+            View root = setup(a);
+            a.store = new CameraStore(a) {
+                @Override void save(List<Camera> items, List<CameraGroup> groups) {}
+            };
+            find(root, "Group talk").performClick();
+            ((View) find(root, "Kitchen").getParent()).performClick();
+            assertFalse(find(root, "Save group").isEnabled());
+            ((View) find(root, "Bedroom").getParent()).performClick();
+            find(root, "Save group").performClick();
+            find(root, "Cancel").performClick();
+            assertTrue(find(root, "Save group").isEnabled());
+            find(root, "Save group").performClick();
+            TextView name = root.findViewById(find(root, "Group name").getLabelFor());
+            name.setText("House");
+            find(root, "Save").performClick();
+            find(root, "Talk to group House").performClick();
+            assertNotNull(find(root, "‹  House"));
+            assertEquals(a.cameras, ReflectionHelpers.getField(a, "targets"));
+            assertEquals(0, service.count());
+            a.back();
+            find(root, "Talk to group House").performLongClick();
+            find(root, "Edit group").performClick();
+            find(root, "Delete group").performClick();
+            find(root, "Delete").performClick();
+            assertTrue(a.groups.isEmpty());
+            assertEquals(2, a.cameras.size());
             assertEquals(0, service.count());
         }
     }
@@ -241,13 +316,15 @@ public class WatchTest {
             TextView note = new TextView(a);
             try (WatchReceive receiver = new WatchReceive(a, new TextView(a), note, result::set)) {
                 char[] code = ReflectionHelpers.getField(receiver, "password");
-                var settings = new Backup.Settings(a.cameras, TileStyle.Meter.DOTS, true);
+                var settings = new Backup.Settings(a.cameras, TileStyle.Meter.DOTS, true,
+                        List.of(CameraGroup.from("House", a.cameras)));
                 receiver.onMessageReceived(packet(Backup.encrypt(settings, "wrong code".toCharArray())));
                 waitFor(() -> note.getText().toString().contains("mismatch"));
                 assertNull(result.get());
                 receiver.onMessageReceived(packet(Backup.encrypt(settings, code)));
                 waitFor(() -> result.get() != null);
                 assertEquals(2, result.get().cameras().size());
+                assertEquals(settings.groups(), result.get().groups());
                 assertEquals(a.cameras.get(0).password, result.get().cameras().get(0).password);
                 assertEquals(a.cameras.get(1).style, result.get().cameras().get(1).style);
                 assertEquals(TileStyle.Meter.DOTS, result.get().meter());

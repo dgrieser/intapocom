@@ -45,7 +45,7 @@ final class WatchTransfer {
         LinearLayout form = ui.column();
         ui.pad(form, 24, 10, 24, 4);
         form.addView(ui.label("Open Intapocom on " + node.getDisplayName()
-                + " and tap Receive from phone. Enter the code to send all camera settings, including passwords.", 15, UiActivity.MUTED, false));
+                + " and tap Receive from phone. Enter the code to send all groups and camera settings, including passwords.", 15, UiActivity.MUTED, false));
         EditText code = ui.field(form, "Watch code", "8 digits", InputType.TYPE_CLASS_NUMBER);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(8)});
         code.setSaveEnabled(false);

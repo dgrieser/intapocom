@@ -7,9 +7,11 @@ import android.security.keystore.KeyProperties;
 import android.util.Base64;
 
 import org.json.JSONArray;
+import org.json.JSONObject;
+import org.json.JSONTokener;
 
 import java.security.KeyStore;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import javax.crypto.Cipher;
@@ -37,23 +39,36 @@ class CameraStore {
         return generator.generateKey();
     }
 
+    record Rooms(List<Camera> cameras, List<CameraGroup> groups) {}
+
     List<Camera> load() throws Exception {
-        List<Camera> cameras = new ArrayList<>();
+        return loadRooms().cameras();
+    }
+
+    Rooms loadRooms() throws Exception {
         String data = preferences.getString("data", null);
-        if (data == null) return cameras;
+        if (data == null) return new Rooms(Collections.emptyList(), Collections.emptyList());
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.DECRYPT_MODE, key(), new GCMParameterSpec(128,
                 Base64.decode(preferences.getString("nonce", ""), Base64.NO_WRAP)));
-        JSONArray array = new JSONArray(new String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), "UTF-8"));
-        return Camera.decode(array, true);
+        return decode(new String(cipher.doFinal(Base64.decode(data, Base64.NO_WRAP)), "UTF-8"));
     }
 
-    void save(List<Camera> cameras) throws Exception {
-        encrypted(cameras).apply();
+    static Rooms decode(String json) throws Exception {
+        Object value = new JSONTokener(json).nextValue();
+        // Releases through 1.4.0 stored only the camera array.
+        if (value instanceof JSONArray array) return new Rooms(Camera.decode(array, true), Collections.emptyList());
+        if (!(value instanceof JSONObject data)) throw new org.json.JSONException("Invalid rooms");
+        List<Camera> cameras = Camera.decode(data.getJSONArray("cameras"), true);
+        return new Rooms(cameras, CameraGroup.decode(data, cameras));
+    }
+
+    void save(List<Camera> cameras, List<CameraGroup> groups) throws Exception {
+        encrypted(cameras, groups).apply();
     }
 
     void restore(Backup.Settings settings) throws Exception {
-        encrypted(settings.cameras()).putString("meter", settings.meter().name())
+        encrypted(settings.cameras(), settings.groups()).putString("meter", settings.meter().name())
                 .putBoolean("openLine", settings.openLine()).apply();
     }
 
@@ -69,11 +84,12 @@ class CameraStore {
         preferences.edit().putString("meter", meter.name()).putBoolean("openLine", openLine).apply();
     }
 
-    private SharedPreferences.Editor encrypted(List<Camera> cameras) throws Exception {
-        JSONArray array = Camera.encode(cameras);
+    private SharedPreferences.Editor encrypted(List<Camera> cameras, List<CameraGroup> groups) throws Exception {
+        JSONObject rooms = new JSONObject().put("cameras", Camera.encode(cameras))
+                .put("groups", CameraGroup.encode(groups));
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(Cipher.ENCRYPT_MODE, key());
-        byte[] data = cipher.doFinal(array.toString().getBytes("UTF-8"));
+        byte[] data = cipher.doFinal(rooms.toString().getBytes("UTF-8"));
         return preferences.edit().putString("nonce", Base64.encodeToString(cipher.getIV(), Base64.NO_WRAP))
                 .putString("data", Base64.encodeToString(data, Base64.NO_WRAP));
     }

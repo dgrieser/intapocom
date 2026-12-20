@@ -19,7 +19,7 @@ import java.util.Map;
 import java.util.Scanner;
 
 final class Glyphs {
-    private final Typeface font;
+    final Typeface font;
     private final Map<String, String> symbols = new HashMap<>();
     private final List<String> names;
     private static final String COMMON = "mic house door-open sofa bed-double baby cooking-pot armchair "

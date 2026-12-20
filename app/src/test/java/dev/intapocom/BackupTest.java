@@ -2,6 +2,7 @@ package dev.intapocom;
 
 import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 import org.junit.Test;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
@@ -17,6 +18,34 @@ public class BackupTest {
     private final Camera hall = new Camera("two", "Hall", "hall.local", "secret-beta");
     private final Backup.Settings layout = new Backup.Settings(List.of(hall, room), TileStyle.Meter.HIDDEN, true);
     private final char[] password = "Å very long passphrase!".toCharArray();
+
+    @Test public void groupsRoundTripAndFollowIdsAcrossRenameAndRemoval() throws Exception {
+        Camera desk = new Camera("three", "Desk", "desk.local", "demo");
+        List<Camera> all = List.of(hall, room, desk);
+        CameraGroup group = CameraGroup.from("Upstairs", all);
+        var saved = new Backup.Settings(all, TileStyle.Meter.DOTS, false, List.of(group));
+        byte[] file = Backup.encrypt(saved, password);
+        assertFalse(new String(file, StandardCharsets.ISO_8859_1).contains(group.name()));
+        assertEquals(saved.groups(), Backup.decrypt(new ByteArrayInputStream(file), password).groups());
+        Camera renamed = new Camera(desk.id, "Office", "new.local", "demo");
+        var remaining = CameraGroup.retain(saved.groups(), List.of(renamed, room));
+        assertEquals(List.of(renamed, room), remaining.get(0).members(List.of(renamed, room)));
+        assertTrue(CameraGroup.retain(remaining, List.of(room)).isEmpty());
+    }
+
+    @Test public void oldLocalDataLoadsAndMalformedMembershipsAreRejected() throws Exception {
+        JSONArray cameras = Camera.encode(layout.cameras());
+        assertTrue(CameraStore.decode(cameras.toString()).groups().isEmpty());
+        JSONObject data = new JSONObject().put("cameras", cameras);
+        assertTrue(CameraStore.decode(data.toString()).groups().isEmpty());
+        var group = CameraGroup.from("Office", layout.cameras());
+        data.put("groups", CameraGroup.encode(List.of(group)));
+        assertEquals(List.of(group), CameraStore.decode(data.toString()).groups());
+        for (List<String> ids : List.of(List.of("one", "one"), List.of("one", "missing"), List.of("one"))) {
+            data.put("groups", CameraGroup.encode(List.of(new CameraGroup("Test", ids))));
+            assertThrows(JSONException.class, () -> CameraStore.decode(data.toString()));
+        }
+    }
 
     @Test public void exportProtectsAndRestoresLoginsAndLayout() throws Exception {
         byte[] file = Backup.encrypt(layout, password);

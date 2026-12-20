@@ -164,8 +164,9 @@ final class BackupFlow {
     }
 
     private void confirm(Backup.Settings settings) {
-        StringBuilder text = new StringBuilder("This stops all audio and replaces all cameras, passwords and tile settings. Only restore trusted files.\n");
+        StringBuilder text = new StringBuilder("This stops all audio and replaces all cameras, groups, passwords and tile settings. Only restore trusted files.\n");
         for (Camera c : settings.cameras()) text.append("\n•  ").append(c.name).append("  ·  ").append(c.host);
+        for (CameraGroup group : settings.groups()) text.append("\n•  Group · ").append(group.name());
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Restore backup?").setMessage(text)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Replace all", (d, w) -> restore.accept(settings)).create();

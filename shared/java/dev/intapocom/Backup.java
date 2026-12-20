@@ -21,7 +21,11 @@ import javax.crypto.spec.SecretKeySpec;
 final class Backup {
     static final String WATCH_PATH = "/intapocom/settings/v1";
     static final int MESSAGE_LIMIT = 90_000;
-    record Settings(List<Camera> cameras, TileStyle.Meter meter, boolean openLine) {}
+    record Settings(List<Camera> cameras, TileStyle.Meter meter, boolean openLine, List<CameraGroup> groups) {
+        Settings(List<Camera> cameras, TileStyle.Meter meter, boolean openLine) {
+            this(cameras, meter, openLine, java.util.Collections.emptyList());
+        }
+    }
 
     // Format v1 fixes the work factor and sizes. Never take KDF parameters from an untrusted file.
     private static final byte[] MAGIC = "INTAPO01".getBytes(StandardCharsets.US_ASCII);
@@ -50,6 +54,7 @@ final class Backup {
         new SecureRandom().nextBytes(header);
         System.arraycopy(MAGIC, 0, header, 0, MAGIC.length);
         byte[] plain = new JSONObject().put("cameras", Camera.encode(settings.cameras))
+                .put("groups", CameraGroup.encode(settings.groups))
                 .put("meter", settings.meter.name()).put("openLine", settings.openLine)
                 .toString().getBytes(StandardCharsets.UTF_8);
         try {
@@ -77,7 +82,8 @@ final class Backup {
             JSONObject json = new JSONObject(new String(plain, StandardCharsets.UTF_8));
             List<Camera> cameras = Camera.decode(json.getJSONArray("cameras"), false);
             if (cameras.isEmpty() || !(json.get("openLine") instanceof Boolean)) throw new IOException("Invalid backup");
-            return new Settings(cameras, TileStyle.Meter.fromStored(json.getString("meter")), json.getBoolean("openLine"));
+            return new Settings(cameras, TileStyle.Meter.fromStored(json.getString("meter")), json.getBoolean("openLine"),
+                    CameraGroup.decode(json, cameras));
         } finally {
             Arrays.fill(plain, (byte) 0);
         }

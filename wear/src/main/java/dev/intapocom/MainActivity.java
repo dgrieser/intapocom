@@ -17,6 +17,7 @@ import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -77,6 +78,16 @@ public final class MainActivity extends IntercomActivity {
         }
     }
 
+    private void tiles() {
+        page(false);
+        text("Watch tiles", 17, WHITE);
+        for (int i = 0; i < RoomTile.SLOTS.size(); i++) {
+            int slot = i;
+            action("Intapocom " + (i + 1), () -> pickTile(slot));
+        }
+        action("Back", this::home);
+    }
+
     private void pickTile(int slot) {
         if (cameras.isEmpty()) {
             home();
@@ -85,14 +96,40 @@ public final class MainActivity extends IntercomActivity {
         }
         page(false);
         text("Intapocom " + (slot + 1), 16, WHITE);
+        text("Choose up to " + Honeycomb.CAPACITY + " rooms", 12, MUTED);
+        List<Camera> selected = new ArrayList<>(RoomTile.rooms(this, slot, cameras));
+        Button save = chip("Save", MINT, INK, () -> {
+            RoomTile.assign(this, slot, selected);
+            tiles();
+        });
+        save.setEnabled(!selected.isEmpty());
         for (Camera c : cameras) {
-            action(c.name, () -> {
-                RoomTile.assign(this, slot, c);
-                toast("Tile updated");
-                finish();
+            Button item = action(c.name, () -> {});
+            markRoom(item, c, selected.contains(c));
+            item.setOnClickListener(v -> {
+                if (!selected.remove(c)) {
+                    if (selected.size() == Honeycomb.CAPACITY) {
+                        toast("Unselect a room first");
+                        return;
+                    }
+                    selected.add(c);
+                }
+                markRoom(item, c, selected.contains(c));
+                save.setEnabled(!selected.isEmpty());
             });
         }
-        action("All rooms", this::home);
+        action("Automatic", () -> {
+            RoomTile.assign(this, slot, Collections.emptyList());
+            tiles();
+        });
+        action("Cancel", this::tiles);
+    }
+
+    private void markRoom(Button item, Camera camera, boolean on) {
+        item.setSelected(on);
+        item.setText(on ? getString(R.string.selected_room, camera.name) : camera.name);
+        item.setBackground(ripple(on ? 0xff244745 : CARD));
+        item.setTextColor(on ? MINT : WHITE);
     }
 
     private boolean wifi() {
@@ -180,6 +217,12 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private Button chip(String caption, int fill, int ink, Runnable action) {
+        Button b = makeChip(caption, fill, ink, action);
+        body.addView(b);
+        return b;
+    }
+
+    private Button makeChip(String caption, int fill, int ink, Runnable action) {
         Button b = button(caption, fill, ink);
         b.setTextSize(14);
         b.setMaxLines(2);
@@ -188,9 +231,9 @@ public final class MainActivity extends IntercomActivity {
         b.setMinHeight(0);
         pad(b, 7, 0, 7, 0);
         b.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(FILL, dp(48));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(home ? dp(width * 6 / 7) : FILL, dp(48));
         lp.topMargin = dp(5);
-        body.addView(b, lp);
+        b.setLayoutParams(lp);
         return b;
     }
 
@@ -208,36 +251,47 @@ public final class MainActivity extends IntercomActivity {
     private void home() {
         page(true);
         boolean compact = height < 190;
-        pad(body, width / 14, height / 12, width / 14, height / 7);
-        LinearLayout heading = row();
-        heading.setGravity(Gravity.CENTER);
-        heading.addView(glyphs.icon(this, "audio-lines", 17, MINT), dp(23), dp(22));
-        TextView brand = label("Intapocom", compact ? 14 : 16, WHITE, true);
-        pad(brand, 4, 0, 0, 0);
-        heading.addView(brand);
-        body.addView(heading, FILL, dp(compact ? 21 : 24));
+        int side = Math.min(width, height);
+        Honeycomb grid = new Honeycomb(side, cameras.size());
+        boolean headingFits = grid.height < side * .75f;
+        int top = headingFits ? height / 12 : (height - grid.firstScreenHeight) / 2;
+        pad(body, 0, top, 0, height / 7);
+        if (headingFits) {
+            LinearLayout heading = row();
+            heading.setGravity(Gravity.CENTER);
+            heading.addView(glyphs.icon(this, "audio-lines", 17, MINT), dp(23), dp(22));
+            TextView brand = label("Intapocom", compact ? 14 : 16, WHITE, true);
+            pad(brand, 4, 0, 0, 0);
+            heading.addView(brand);
+            body.addView(heading, FILL, dp(compact ? 21 : 24));
+        }
         if (!cameras.isEmpty()) {
             status = text("", 12, MUTED);
             addStop();
-            int diameter = Math.min(96, width * (cameras.size() > 2 ? 35 : 40) / 100);
-            int gap = compact ? 4 : 6;
-            for (int i = 0; i < cameras.size(); i += 2) {
-                LinearLayout pair = row();
-                pair.setGravity(Gravity.CENTER);
-                for (int j = i; j < Math.min(i + 2, cameras.size()); j++) {
-                    var lp = new LinearLayout.LayoutParams(dp(diameter), dp(diameter));
-                    if (j != i) lp.setMarginStart(dp(gap));
-                    pair.addView(bubble(cameras.get(j), diameter), lp);
-                }
-                pad(pair, 0, 0, 0, gap);
-                body.addView(pair, FILL, WRAP);
+            FrameLayout bubbles = new FrameLayout(this);
+            for (int i = 0; i < cameras.size(); i++) {
+                Honeycomb.Cell cell = grid.cells.get(i);
+                int size = dp(grid.diameter);
+                var lp = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START);
+                lp.setMarginStart(dp(cell.left()));
+                lp.topMargin = dp(cell.top());
+                bubbles.addView(bubble(cameras.get(i), grid.diameter), lp);
             }
+            body.addView(bubbles, dp(side), dp(grid.height));
+            body.addView(new View(this), FILL, dp(6));
             if (cameras.size() > 1) {
                 Button group = action("Group talk", this::group);
                 group.setLayoutParams(new LinearLayout.LayoutParams(dp(width * 52 / 100), dp(40)));
                 if (compact) group.setTextSize(12);
+                for (CameraGroup saved : groups) {
+                    Button quick = chip(saved.name(), 0xff244745, MINT,
+                            () -> intercom(saved.members(cameras), saved.name()));
+                    quick.setContentDescription("Talk to group " + saved.name());
+                    quick.setOnLongClickListener(v -> { group(saved); return true; });
+                }
             }
             chip(openLine ? "Mode · Open line" : "Mode · Hold", CARD, MINT, this::mode);
+            action("Watch tiles", this::tiles);
         } else text("Set up your cameras", 13, MUTED);
         chip("Receive from phone", CARD, MINT, this::receive);
         action("Add camera", () -> setup(null));
@@ -253,12 +307,8 @@ public final class MainActivity extends IntercomActivity {
         return new RippleDrawable(ColorStateList.valueOf(0x44ffffff), disk, null);
     }
 
-    private static int contrast(int fill) {
-        return Color.luminance(fill) > .21 ? 0xff0c1721 : WHITE;
-    }
-
     private View bubble(Camera camera, int size) {
-        int fill = camera.style.color(), ink = contrast(fill);
+        int fill = camera.style.color(), ink = Honeycomb.ink(fill);
         LinearLayout disk = column();
         disk.setGravity(Gravity.CENTER);
         disk.setBackground(circle(fill));
@@ -267,7 +317,7 @@ public final class MainActivity extends IntercomActivity {
         disk.setOnClickListener(v -> intercom(Collections.singletonList(camera)));
         TileStyle.Display display = camera.style.display();
         if (display != TileStyle.Display.TITLE) {
-            int icon = display == TileStyle.Display.GLYPH ? size / 2 : size / 3;
+            int icon = Honeycomb.iconSize(size, display);
             disk.addView(glyphs.icon(this, camera.style.glyph(), icon, ink), FILL, dp(icon + 5));
         }
         if (display != TileStyle.Display.GLYPH) {
@@ -293,17 +343,32 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private void choose(boolean line) {
+        endLine();
         openLine = line;
         store.display(meter, openLine);
-        home();
+        if (targets == null) home();
+        else intercom(targets);
     }
 
-    private void group() {
+    private String groupAction(List<Camera> selected) {
+        return selected.isEmpty() ? "All cameras" : "Use selected (" + selected.size() + ")";
+    }
+
+    private void group() { group(null); }
+
+    private void group(CameraGroup original) {
+        group(original, original == null ? new ArrayList<>() : original.members(cameras));
+    }
+
+    private void group(CameraGroup original, List<Camera> selected) {
         page(false);
-        text("Group talk", 17, WHITE);
-        List<Camera> selected = new ArrayList<>();
-        Button ready = chip("All cameras", MINT, INK,
+        text(original == null ? "Group talk" : original.name(), 17, WHITE);
+        Button ready = chip(groupAction(selected), MINT, INK,
                 () -> intercom(new ArrayList<>(selected.isEmpty() ? cameras : selected)));
+        Button save = makeChip(original == null ? "Save group" : "Edit group", CARD, WHITE,
+                () -> nameGroup(original, selected));
+        save.setEnabled(selected.size() >= 2);
+        save.setAlpha(save.isEnabled() ? 1f : .45f);
         for (Camera c : cameras) {
             LinearLayout item = row();
             item.setFocusable(true);
@@ -319,32 +384,61 @@ public final class MainActivity extends IntercomActivity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(FILL, dp(48));
             lp.topMargin = dp(5);
             body.addView(item, lp);
-            item.setOnClickListener(v -> {
-                if (!selected.remove(c)) selected.add(c);
+            Runnable update = () -> {
                 boolean on = selected.contains(c);
                 item.setSelected(on);
                 item.setBackground(ripple(on ? 0xff244745 : CARD));
                 title.setTextColor(on ? MINT : WHITE);
                 mark.setChecked(on);
-                ready.setText(selected.isEmpty() ? "All cameras" : "Use selected (" + selected.size() + ")");
+            };
+            update.run();
+            item.setOnClickListener(v -> {
+                if (!selected.remove(c)) selected.add(c);
+                update.run();
+                ready.setText(groupAction(selected));
+                save.setEnabled(selected.size() >= 2);
+                save.setAlpha(save.isEnabled() ? 1f : .45f);
             });
+        }
+        body.addView(save);
+        if (original == null && !groups.isEmpty()) {
+            text("Edit groups", 15, WHITE);
+            for (CameraGroup saved : groups) action(saved.name(), () -> group(saved));
         }
         action("Back", this::home);
     }
 
-    private void intercom(List<Camera> rooms) {
+    private void nameGroup(CameraGroup original, List<Camera> selected) {
+        page(false);
+        EditText name = groupNameField(body, original);
+        chip("Save", MINT, INK, () -> {
+            if (saveGroup(original, name.getText().toString(), selected)) home();
+        });
+        if (original != null) chip("Delete group", CARD, CORAL, () -> {
+            page(false);
+            text("Delete " + original.name() + "?", 16, WHITE);
+            text("Cameras will be kept.", 13, MUTED);
+            chip("Delete", CARD, CORAL, () -> { if (deleteGroup(original)) home(); });
+            action("Cancel", () -> group(original, selected));
+        });
+        action("Cancel", () -> group(original, selected));
+    }
+
+    private void intercom(List<Camera> rooms) { intercom(rooms, null); }
+
+    private void intercom(List<Camera> rooms, String groupName) {
         Camera first = rooms.get(0);
         boolean single = rooms.size() == 1;
         boolean compact = single && height < 190;
         if (single) {
             page(false, new CameraPage(this, cameras.indexOf(first), cameras.size(), first.style.color(),
-                    index -> intercom(Collections.singletonList(cameras.get(index)))));
+                    index -> intercom(Collections.singletonList(cameras.get(index))), () -> choose(!openLine)));
         } else {
             page(false);
             pad(body, width / 10, 8, width / 10, 16);
         }
         targets = rooms;
-        String title = single ? first.name : rooms.size() + " cameras";
+        String title = single ? first.name : groupName == null ? rooms.size() + " cameras" : groupName;
         TextView back = text("‹  " + title, 15, WHITE);
         back.setMaxLines(1);
         back.setEllipsize(TextUtils.TruncateAt.END);
@@ -375,7 +469,7 @@ public final class MainActivity extends IntercomActivity {
             speak.getLayoutParams().height = dp(Math.max(52, Math.min(76, height - 147)));
         }
         // Give a swipe starting on the microphone time to cancel the press.
-        bindTalk(speak, rooms, single && cameras.size() > 1 ? 200 : 0);
+        bindTalk(speak, rooms, single ? 200 : 0);
         level = new LevelMeter(this, meter, MINT);
         body.addView(level, dp(80), dp(single ? meterHeight : 18));
         addStop();
@@ -391,7 +485,7 @@ public final class MainActivity extends IntercomActivity {
         boolean single = targets.size() == 1;
         int fill = live ? CORAL : single ? targets.get(0).style.color() : MINT;
         speak.setBackground(single ? circle(fill) : ripple(fill));
-        speak.setTextColor(contrast(fill));
+        speak.setTextColor(Honeycomb.ink(fill));
     }
 
     @Override void refresh() {
@@ -456,8 +550,9 @@ public final class MainActivity extends IntercomActivity {
         page(false);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         text("Replace cameras?", 16, WHITE);
-        text("Stops audio and replaces all settings.", 13, MUTED);
+        text("Stops audio and replaces cameras, groups and settings.", 13, MUTED);
         for (Camera c : settings.cameras()) text(c.name + "\n" + c.host, 13, WHITE);
+        for (CameraGroup group : settings.groups()) text("Group · " + group.name(), 13, MINT);
         chip("Restore", MINT, INK, () -> restore(settings));
         action("Cancel", this::home);
     }
@@ -537,14 +632,8 @@ public final class MainActivity extends IntercomActivity {
         if (old == null) updated.add(replacement);
         else if (replacement == null) updated.remove(old);
         else updated.set(updated.indexOf(old), replacement);
-        try {
-            store.save(updated);
-        } catch (Exception e) {
-            toast("Couldn’t save camera");
-            return;
-        }
+        if (!saveCameras(updated)) return;
         if (old != null && service != null) service.forget(old.id);
-        cameras = updated;
         RoomTile.update(this);
         home();
         if (old == null && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) permissions();

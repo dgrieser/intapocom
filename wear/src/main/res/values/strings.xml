@@ -1,3 +1,4 @@
 <resources>
+    <string name="selected_room">✓  %1$s</string>
     <string name="watch_retry">Code mismatch. Check digits and send again.</string>
 </resources>

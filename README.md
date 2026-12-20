@@ -10,13 +10,24 @@ Audio intercom for Tapo C200 cameras on your local network. Android 8.0 or later
 
 On Android, long-press the home screen and add **Widgets → Intapocom room**. Pick a camera for each copy. Tap a widget to scroll to and highlight that camera. Reconfigure it from the launcher or remove it and add it again.
 
-On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Tap **Choose room** to assign each tile separately. Tap a room to open its talk screen, then hold the microphone or tap the handset in hands-free mode. **Change room** lets you reassign the tile. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
+On Wear OS, add any of **Intapocom 1** through **Intapocom 4** from the tile picker. Each tile shows up to seven round camera bubbles. Tap one to open its talk screen. The Intapocom watch-face complication opens the app in slots supporting monochrome icons.
 
-Shortcuts show room names and never start audio by themselves. A removed room needs a new selection. Assignments are local to each device.
+To choose rooms, scroll down in the watch app to **Watch tiles**, pick a tile number, toggle rooms and tap **Save**. **Automatic** follows your camera order, seven rooms per tile. A tile with no further rooms repeats the first set. If you pinned a room in an earlier version, it appears first until you reconfigure the tile.
+
+Shortcuts never start audio by themselves. Widget and tile assignments stay on each device.
+
+## Saved groups
+
+<img src="docs/groups.png" width="225" alt="Downstairs and All rooms shortcuts above the phone cameras"> <img src="docs/group.png" width="225" alt="Two selected cameras and the Save group button"> <img src="docs/watch-group.png" width="190" alt="Save a group on the watch">
+
+- **Phone** — Tap the broadcast icon beside the pencil, select at least two cameras, then tap **Save group** and name it. Tap its name above the camera grid to bring back the selection. Hold **Hold to talk to group** or tap **Open group line**. To change the members, adjust the selection and tap **Edit group**. You can also rename or delete the group there.
+- **Watch** — Scroll to **Group talk**, select at least two cameras and tap **Save group** below the list. Enter a name and tap **Save**. Tap the saved name below **Group talk** on the home screen, then hold the microphone or tap the handset. Long-press the name to edit the selection, then tap **Edit group** to save, rename or delete it.
+
+You can still talk to a temporary selection without saving it. Renaming or reordering cameras keeps groups intact. Removing a camera removes it from its groups. Groups with fewer than two cameras disappear.
 
 ## Pixel Watch and Wear OS
 
-<img src="docs/watch-menu.png" width="190" alt="Four camera bubbles on a round watch"> <img src="docs/watch-call.png" width="190" alt="Round push-to-talk microphone"> <img src="docs/watch-line.png" width="190" alt="Hands-free phone button"> <img src="docs/watch-group.png" width="190" alt="Watch group selection">
+<img src="docs/watch-menu.png" width="190" alt="Seven round camera bubbles in a honeycomb"> <img src="docs/watch-tile.png" width="190" alt="Wear OS tile with five cameras"> <img src="docs/watch-call.png" width="190" alt="Round push-to-talk microphone"> <img src="docs/watch-line.png" width="190" alt="Hands-free phone button">
 
 The watch app runs on Wear OS 3 or later. You can [install it from your Android phone](#install-from-your-android-phone) or [use a computer](#install-with-adb). For settings transfer, use matching signed phone and watch builds from version 1.3 onward.
 
@@ -56,14 +67,15 @@ First [add cameras on the phone](#phone-controls). Keep the paired phone and wat
 2. On the phone, tap the pencil, then **Watch**. Choose the watch if prompted. Enter the **eight-digit Intapocom code** from the watch and tap **Send**. This code expires after two minutes or three incorrect attempts.
 3. Review the camera list on the watch and tap **Restore** to stop audio and replace the watch's settings. Wait for **Backup restored**. Allow microphone access for talking and notifications for background controls when prompted.
 
-This is a one-time copy. Repeat after changing phone settings. The app encrypts the settings, including camera passwords, before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
+This is a one-time copy. Update both apps to transfer saved groups. **Restore** replaces any groups you created on the watch with the phone's groups. The app encrypts the settings, including camera passwords, before sending a transient [Wear OS message](https://developer.android.com/training/wearables/data/overview). Audio stays on the camera network.
 
 ### Watch controls
 
 Tap a camera bubble to open its room. Scroll with the crown or swipe to find more cameras, **Group talk** and **Mode**. Each bubble uses the room's saved color, glyph and display preference.
 
-- **Push to talk** — Hold the microphone until it turns coral. Release to keep listening. A brief touch delay lets you start a swipe on the microphone when you have multiple rooms.
+- **Push to talk** — Hold the microphone until it turns coral. Release to keep listening. On a single camera screen, a brief delay lets you start a swipe on the microphone.
 - **Open line** — Tap the handset to talk hands-free. Tap the crossed-out handset to close the line.
+- **Switch modes** — On a camera screen, swipe left or right to toggle between push-to-talk and open line. The watch remembers the mode. Switching closes an open line and keeps the same room selected with the microphone off.
 - **Switch rooms** — Swipe up for the next camera or down for the previous one. The list wraps at either end. Switching closes an open line and leaves the new microphone off. Existing push-to-talk listeners keep playing.
 - **Return or stop** — Tap the room name to return to the bubbles. Tap the stop icon below the meter to end all audio.
 
@@ -93,7 +105,7 @@ Switching modes or leaving the intercom screen stops the microphone and closes a
 
 ## Edit tiles
 
-<img src="docs/edit.png" width="245" alt="Tile edit mode"> <img src="docs/style.png" width="226" alt="Color and display settings"> <img src="docs/group.png" width="245" alt="Group calling">
+<img src="docs/edit.png" width="245" alt="Tile edit mode"> <img src="docs/style.png" width="226" alt="Color and display settings">
 
 Tap the pencil to enter edit mode. Tap a tile to edit it or drag its dotted grip to change the order. Tapping the grip also lets you choose a position. **Tile style** offers 12 presets, a custom RGB picker, and searchable monochrome [Lucide](https://lucide.dev/) glyphs. Select **Both**, **Glyph** or **Title** for each tile. Tap **Apply**, then **Test & save**. Tap **Done** to return to the intercom.
 
@@ -105,7 +117,7 @@ Tap **Meter** under **Import**, **Export** and **Watch**. The button and picker 
 
 ## Encrypted backups
 
-Use **Export** in edit mode. Choose a long, unique password, confirm it and choose a destination. The file includes camera addresses and login passwords, tile order and styles, meter and talk mode. The app cannot recover the backup password. Files use AES-256-GCM with a random 96-bit nonce and a PBKDF2-HMAC-SHA256 key derived with a random 128-bit salt and 600,000 iterations. Only ciphertext and the authenticated file header go to the file picker.
+Use **Export** in edit mode. Choose a long, unique password, confirm it and choose a destination. The file includes camera addresses and login passwords, saved groups, tile order and styles, meter and talk mode. The app cannot recover the backup password. Files use AES-256-GCM with a random 96-bit nonce and a PBKDF2-HMAC-SHA256 key derived with a random 128-bit salt and 600,000 iterations. Only ciphertext and the authenticated file header go to the file picker.
 
 Use **Import** and unlock a trusted file to review its cameras. Confirm **Replace all** to stop audio and overwrite local settings. Import works offline. A wrong password, damaged file or cancellation leaves saved cameras unchanged.
 

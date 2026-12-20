@@ -14,6 +14,7 @@ import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -44,7 +45,8 @@ public final class MainActivity extends IntercomActivity {
     private boolean selecting;
     private ScrollView scroll;
     private LinearLayout bar, footer;
-    private Button groupTalk, selectAll;
+    private Button groupTalk, selectAll, groupSaveButton;
+    private CameraGroup activeGroup;
     private BackupFlow backups;
     private LinearLayout modes;
     private Button pushMode, lineMode;
@@ -130,6 +132,7 @@ public final class MainActivity extends IntercomActivity {
         endLine();
         editing = edit;
         selecting = select;
+        activeGroup = null;
         selection.clear();
         if (first != null) selection.add(first);
         rebuild();
@@ -159,6 +162,8 @@ public final class MainActivity extends IntercomActivity {
             groupTalk.setEnabled(ready);
             groupTalk.setAlpha(ready ? 1f : .45f);
             selectAll.setEnabled(held == null);
+            groupSaveButton.setEnabled(held == null && (activeGroup != null || selection.size() >= 2));
+            groupSaveButton.setAlpha(groupSaveButton.isEnabled() ? 1f : .45f);
             String all = selection.size() == cameras.size() ? "Clear" : "Select all";
             if (!all.contentEquals(selectAll.getText())) selectAll.setText(all);
         }
@@ -287,6 +292,55 @@ public final class MainActivity extends IntercomActivity {
         list.addView(hint);
     }
 
+    private void groupShortcuts() {
+        HorizontalScrollView strip = new HorizontalScrollView(this);
+        strip.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = row();
+        for (CameraGroup group : groups) {
+            Button shortcut = compact(group.name(), () -> {
+                endLine();
+                activeGroup = group;
+                selecting = true;
+                selection.clear();
+                selection.addAll(group.members(cameras));
+                rebuild();
+            });
+            shortcut.setContentDescription("Talk to group " + group.name());
+            pad(shortcut, 16, 0, 16, 0);
+            row.addView(shortcut, WRAP, dp(48));
+            row.addView(new View(this), dp(8), 1);
+        }
+        strip.addView(row);
+        list.addView(strip);
+        list.addView(new View(this), 1, dp(10));
+    }
+
+    private void editGroup() {
+        if (held != null) return;
+        CameraGroup original = activeGroup;
+        List<Camera> members = new ArrayList<>(selection);
+        LinearLayout form = column();
+        pad(form, 24, 0, 24, 8);
+        EditText name = groupNameField(form, original);
+        var builder = new AlertDialog.Builder(this).setTitle(original == null ? "Save group" : "Edit group")
+                .setView(form).setPositiveButton("Save", null).setNegativeButton("Cancel", null);
+        if (original != null) {
+            builder.setNeutralButton("Delete", (d, w) -> new AlertDialog.Builder(this)
+                    .setMessage("Delete " + original.name() + "? Cameras will be kept.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete", (dialog, which) -> {
+                        if (deleteGroup(original)) setTools(false, false);
+                    }).show());
+        }
+        AlertDialog dialog = builder.show();
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            if (saveGroup(original, name.getText().toString(), members)) {
+                dialog.dismiss();
+                setTools(false, false);
+            }
+        });
+    }
+
     private void rebuild() {
         header();
         panels.clear();
@@ -340,6 +394,16 @@ public final class MainActivity extends IntercomActivity {
             }
             list.addView(empty);
         } else {
+            if (selecting) {
+                groupSaveButton = compact(activeGroup == null ? "Save group" : "Edit group · " + activeGroup.name(),
+                        this::editGroup);
+                groupSaveButton.setSingleLine(true);
+                groupSaveButton.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                list.addView(groupSaveButton, FILL, dp(48));
+                list.addView(new View(this), 1, dp(10));
+            } else if (!editing && !groups.isEmpty()) {
+                groupShortcuts();
+            }
             int columns = getResources().getConfiguration().orientation == android.content.res.Configuration.ORIENTATION_PORTRAIT
                     ? 2 : Math.max(2, Math.min(5, getResources().getConfiguration().screenWidthDp / 176));
             List<TileView> views = new ArrayList<>();
@@ -387,7 +451,7 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private Backup.Settings settings() {
-        return new Backup.Settings(new ArrayList<>(cameras), meter, openLine);
+        return new Backup.Settings(new ArrayList<>(cameras), meter, openLine, new ArrayList<>(groups));
     }
 
     private String meterName(TileStyle.Meter type) {
@@ -650,13 +714,7 @@ public final class MainActivity extends IntercomActivity {
     }
 
     private boolean persist(List<Camera> updated) {
-        try {
-            store.save(updated);
-        } catch (Exception e) {
-            Toast.makeText(this, "Couldn’t save camera securely", Toast.LENGTH_LONG).show();
-            return false;
-        }
-        cameras = updated;
+        if (!saveCameras(updated)) return false;
         RoomWidget.refresh(this, cameras);
         rebuild();
         return true;

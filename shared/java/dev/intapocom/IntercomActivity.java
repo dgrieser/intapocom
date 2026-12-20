@@ -13,10 +13,14 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.provider.Settings;
 import android.net.Uri;
+import android.text.InputFilter;
+import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import android.widget.EditText;
+import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import java.util.ArrayList;
@@ -32,6 +36,7 @@ abstract class IntercomActivity extends UiActivity {
     boolean editing, openLine, visible;
     CameraStore store;
     List<Camera> cameras = new ArrayList<>();
+    List<CameraGroup> groups = Collections.emptyList();
     IntercomService service;
     AudioManager audioManager;
     TalkSession talk;
@@ -60,7 +65,9 @@ abstract class IntercomActivity extends UiActivity {
         audioManager = getSystemService(AudioManager.class);
         store = new CameraStore(this);
         try {
-            cameras = store.load();
+            CameraStore.Rooms rooms = store.loadRooms();
+            cameras = rooms.cameras();
+            groups = rooms.groups();
         } catch (Exception e) {
             new AlertDialog.Builder(this).setTitle("Couldn’t open saved cameras")
                     .setMessage("Unlock your device and try again. Saved settings are unchanged.")
@@ -141,11 +148,60 @@ abstract class IntercomActivity extends UiActivity {
         }
         if (service != null) service.stopAll();
         cameras = settings.cameras();
+        groups = settings.groups();
         meter = settings.meter();
         openLine = settings.openLine();
         restored();
         Toast.makeText(this, "Backup restored", Toast.LENGTH_SHORT).show();
         if (!hasMic()) permissions();
+    }
+
+    boolean saveCameras(List<Camera> updated) {
+        return persistRooms(updated, CameraGroup.retain(groups, updated));
+    }
+
+    EditText groupNameField(LinearLayout parent, CameraGroup original) {
+        EditText name = field(parent, "Group name", "Downstairs", InputType.TYPE_CLASS_TEXT);
+        name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(CameraGroup.NAME_LIMIT)});
+        if (original != null) name.setText(original.name());
+        return name;
+    }
+
+    boolean saveGroup(CameraGroup original, String name, List<Camera> members) {
+        name = name.trim();
+        if (members.size() < 2 || name.isEmpty() || name.length() > CameraGroup.NAME_LIMIT) {
+            Toast.makeText(this, "Choose at least two cameras and a name up to 40 characters", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        for (CameraGroup group : groups) {
+            if (group != original && group.name().equalsIgnoreCase(name)) {
+                Toast.makeText(this, "Group name already used", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+        }
+        List<CameraGroup> updated = new ArrayList<>(groups);
+        CameraGroup group = CameraGroup.from(name, members);
+        if (original == null) updated.add(group);
+        else updated.set(updated.indexOf(original), group);
+        return persistRooms(cameras, updated);
+    }
+
+    boolean deleteGroup(CameraGroup group) {
+        List<CameraGroup> updated = new ArrayList<>(groups);
+        updated.remove(group);
+        return persistRooms(cameras, updated);
+    }
+
+    private boolean persistRooms(List<Camera> updated, List<CameraGroup> saved) {
+        try {
+            store.save(updated, saved);
+        } catch (Exception e) {
+            Toast.makeText(this, "Couldn’t save cameras and groups securely", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        cameras = updated;
+        groups = saved;
+        return true;
     }
 
     private void press(View button, List<Camera> targets) {
