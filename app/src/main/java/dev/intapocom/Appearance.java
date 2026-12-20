@@ -103,7 +103,9 @@ final class Appearance {
         sizes.removeAllViews();
         for (TileStyle.Size size : TileStyle.Size.values()) {
             boolean on = size == style.size();
-            Button option = ui.button(size.label(), on ? 0xff244745 : CARD, on ? MINT : MUTED);
+            String label = size == TileStyle.Size.XL ? "XL" : size.label().substring(0, 1);
+            Button option = ui.button(label, on ? 0xff244745 : CARD, on ? MINT : MUTED);
+            option.setContentDescription(size.label());
             option.setSelected(on);
             ui.pad(option, 0, 0, 0, 0);
             option.setTextSize(15);

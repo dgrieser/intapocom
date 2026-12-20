@@ -5,13 +5,14 @@ import org.json.JSONObject;
 
 record TileStyle(int color, String glyph, Display display, Size size) {
     enum Size {
-        SMALL, STANDARD, LARGE;
+        SMALL, STANDARD, LARGE, XL;
 
         String label() {
             return switch (this) {
                 case SMALL -> "Small";
-                case STANDARD -> "Standard";
+                case STANDARD -> "Medium";
                 case LARGE -> "Large";
+                case XL -> "XL";
             };
         }
     }

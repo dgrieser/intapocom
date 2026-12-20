@@ -19,6 +19,21 @@ public class BackupTest {
     private final Backup.Settings layout = new Backup.Settings(List.of(hall, room), TileStyle.Meter.HIDDEN, true);
     private final char[] password = "Å very long passphrase!".toCharArray();
 
+    @Test public void mediumRetainsStandardStorageAndXlTransfersWithCamerasAndGroups() throws Exception {
+        JSONObject standard = TileStyle.group().encode(new JSONObject());
+        assertEquals("STANDARD", standard.getString("size"));
+        assertEquals("Medium", TileStyle.decode(standard).size().label());
+
+        TileStyle xl = new TileStyle(0xff345678, "house", TileStyle.Display.BOTH, TileStyle.Size.XL);
+        Camera desk = new Camera("desk", "Desk", "desk.local", "demo", xl);
+        CameraGroup group = new CameraGroup("group:test", "Office", List.of(hall.id, desk.id), xl, 1);
+        String json = new JSONObject().put("cameras", Camera.encode(List.of(hall, desk)))
+                .put("groups", CameraGroup.encode(List.of(group))).toString();
+        var loaded = CameraStore.decode(json);
+        assertEquals(xl, loaded.cameras().get(1).style);
+        assertEquals(xl, loaded.groups().get(0).style());
+    }
+
     @Test public void groupsRoundTripAndFollowIdsAcrossRenameAndRemoval() throws Exception {
         Camera desk = new Camera("three", "Desk", "desk.local", "demo");
         List<Camera> all = List.of(hall, room, desk);

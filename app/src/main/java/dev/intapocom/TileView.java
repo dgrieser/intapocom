@@ -39,6 +39,7 @@ final class TileView extends FrameLayout {
             case SMALL -> -1;
             case STANDARD -> 0;
             case LARGE -> 1;
+            case XL -> 2;
         };
         setMinimumHeight(ui.dp(174 + 44 * scale));
         setFocusable(true);

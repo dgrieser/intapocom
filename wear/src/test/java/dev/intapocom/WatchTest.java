@@ -296,16 +296,16 @@ public class WatchTest {
             find(root, "#FFAEB2").performClick();
             find(root, "Choose glyph").performClick();
             find(root, "house").performClick();
-            find(root, "Size · Standard").performClick();
-            find(root, "Large").performClick();
+            find(root, "Size · Medium").performClick();
+            find(root, "XL").performClick();
             find(root, "Show · Both").performClick();
             find(root, "Glyph").performClick();
             find(root, "Apply").performClick();
-            assertEquals(new TileStyle(TileStyle.COLORS[4], "house", TileStyle.Display.GLYPH, TileStyle.Size.LARGE),
+            assertEquals(new TileStyle(TileStyle.COLORS[4], "house", TileStyle.Display.GLYPH, TileStyle.Size.XL),
                     a.grid().get(0).style());
             View bubble = find(root, "Talk to group Home");
             assertNotNull(find(bubble, a.glyphs.symbol("house")));
-            assertNotNull(find(bubble, a.glyphs.symbol("layers")));
+            assertNotNull(((ViewGroup) bubble).getChildAt(0).getForeground());
             assertNull(find(bubble, "Home"));
             find(root, "Watch tiles").performClick();
             find(root, "Intapocom 1").performClick();

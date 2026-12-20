@@ -147,10 +147,10 @@ public abstract class RoomTile extends TileService {
             for (int i = 0; i < rooms.size(); i++) {
                 Honeycomb.Cell cell = grid.cells.get(i);
                 // Only the inner circle handles taps. The outer box positions it in the staggered row.
-                cluster.addContent(new Box.Builder().setWidth(dp(cell.left() + grid.diameter))
-                        .setHeight(dp(cell.top() + grid.diameter))
+                cluster.addContent(new Box.Builder().setWidth(dp(cell.left() + cell.touch()))
+                        .setHeight(dp(cell.top() + cell.touch()))
                         .setHorizontalAlignment(HORIZONTAL_ALIGN_END).setVerticalAlignment(VERTICAL_ALIGN_BOTTOM)
-                        .addContent(bubble(rooms.get(i), grid, icons)).build());
+                        .addContent(bubble(rooms.get(i), grid, cell, icons)).build());
             }
             root.addContent(cluster.build());
         }
@@ -158,11 +158,13 @@ public abstract class RoomTile extends TileService {
                 .setTileTimeline(Timeline.fromLayoutElement(root.build())).build();
     }
 
-    private Box bubble(TalkTarget room, Honeycomb grid, Set<String> icons) {
-        int size = grid.bubbleSize(room.style());
+    private Box bubble(TalkTarget room, Honeycomb grid, Honeycomb.Cell cell, Set<String> icons) {
+        int size = Math.round(cell.diameter() * grid.scale(cell, grid.firstScreenHeight / 2.0));
         int fill = room.style().color(), ink = Honeycomb.ink(fill);
         TileStyle.Display display = room.style().display();
-        Column.Builder content = new Column.Builder().setWidth(dp(size * .82f))
+        boolean group = room instanceof CameraGroup;
+        int width = Honeycomb.labelWidth(size, group);
+        Column.Builder content = new Column.Builder().setWidth(dp(width))
                 .setHorizontalAlignment(HORIZONTAL_ALIGN_CENTER);
         if (display != TileStyle.Display.TITLE) {
             String id = (ink == UiActivity.WHITE ? "light-" : "dark-") + room.style().glyph();
@@ -178,32 +180,25 @@ public abstract class RoomTile extends TileService {
                 Paint label = new Paint(Paint.ANTI_ALIAS_FLAG);
                 label.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
                 label.setTextSize(font);
-                while (font > 9 && label.measureText(room.name()) > size * .80f) label.setTextSize(--font);
+                while (font > 9 && label.measureText(room.name()) > width) label.setTextSize(--font);
             }
             content.addContent(text(room.name(), font, ink, titleOnly ? 2 : 1));
         }
         Box.Builder face = new Box.Builder().setWidth(dp(size)).setHeight(dp(size))
-                .addContent(disk(size, fill)).addContent(content.build());
-        if (room instanceof CameraGroup) {
-            int badge = Honeycomb.badgeSize(size);
-            icons.add("light-layers");
-            Box mark = new Box.Builder().setWidth(dp(badge)).setHeight(dp(badge))
-                    .addContent(disk(badge, UiActivity.CARD))
-                    .addContent(new Image.Builder().setResourceId("light-layers")
-                            .setWidth(dp(badge * .7f)).setHeight(dp(badge * .7f)).build()).build();
-            int inset = Honeycomb.badgeInset(size);
-            face.addContent(new Box.Builder().setWidth(dp(size - 2 * inset)).setHeight(dp(size - 2 * inset))
-                    .setHorizontalAlignment(HORIZONTAL_ALIGN_END).setVerticalAlignment(VERTICAL_ALIGN_TOP)
-                    .addContent(mark).build());
+                .addContent(tinted("disk", size, fill));
+        if (group) {
+            icons.add("ring");
+            face.addContent(tinted("ring", size, ink));
         }
-        String label = (room instanceof CameraGroup ? "Talk to group " : "Talk to ") + room.name();
-        return new Box.Builder().setWidth(dp(grid.diameter)).setHeight(dp(grid.diameter))
-                .setModifiers(link(label, ROOM, room.id(), 0, grid.diameter / 2f))
+        face.addContent(content.build());
+        String label = (group ? "Talk to group " : "Talk to ") + room.name();
+        return new Box.Builder().setWidth(dp(cell.touch())).setHeight(dp(cell.touch()))
+                .setModifiers(link(label, ROOM, room.id(), 0, cell.touch() / 2f))
                 .addContent(face.build()).build();
     }
 
-    private static Image disk(int size, int fill) {
-        return new Image.Builder().setResourceId("disk").setWidth(dp(size)).setHeight(dp(size))
+    private static Image tinted(String id, int size, int fill) {
+        return new Image.Builder().setResourceId(id).setWidth(dp(size)).setHeight(dp(size))
                 .setColorFilter(new ColorFilter.Builder().setTint(argb(fill)).build()).build();
     }
 
@@ -225,12 +220,16 @@ public abstract class RoomTile extends TileService {
                         .setCorner(new Corner.Builder().setRadius(dp(radius)).build()).build()).build();
     }
 
+    private static ImageResource drawable(int id) {
+        return new ImageResource.Builder().setAndroidResourceByResId(
+                new AndroidImageResourceByResId.Builder().setResourceId(id).build()).build();
+    }
+
     // Wear OS renders tiles outside the app and cannot load our Lucide font. The version
-    // names only the glyphs required, so a later resource request needs no camera credentials.
+    // names only the images required, so a later resource request needs no camera credentials.
     Resources resources(String version) {
         Resources.Builder result = new Resources.Builder().setVersion(version)
-                .addIdToImageMapping("disk", new ImageResource.Builder().setAndroidResourceByResId(
-                        new AndroidImageResourceByResId.Builder().setResourceId(R.drawable.tile_disk).build()).build());
+                .addIdToImageMapping("disk", drawable(R.drawable.tile_disk));
         if (!version.startsWith("icons:") || version.equals("icons:")) return result.build();
         Glyphs glyphs = new Glyphs(this);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -238,6 +237,10 @@ public abstract class RoomTile extends TileService {
         paint.setTextAlign(Paint.Align.CENTER);
         paint.setTextSize(88);
         for (String id : version.substring(6).split(",")) {
+            if (id.equals("ring")) {
+                result.addIdToImageMapping(id, drawable(R.drawable.group_ring));
+                continue;
+            }
             int split = id.indexOf('-');
             if (split < 0) continue;
             paint.setColor(id.startsWith("light-") ? UiActivity.WHITE : 0xff0c1721);

@@ -125,6 +125,7 @@ public final class MainActivity extends IntercomActivity {
                 case SMALL -> 54;
                 case STANDARD -> 66;
                 case LARGE -> 78;
+                case XL -> 90;
             };
             View preview = face(title.isEmpty() ? "Group" : title, value, group, size);
             preview.setLayoutParams(new LinearLayout.LayoutParams(dp(size), dp(size)));
@@ -340,13 +341,17 @@ public final class MainActivity extends IntercomActivity {
             FrameLayout bubbles = new FrameLayout(this);
             for (int i = 0; i < items.size(); i++) {
                 Honeycomb.Cell cell = grid.cells.get(i);
-                int size = dp(grid.diameter);
+                int size = dp(cell.touch());
                 var lp = new FrameLayout.LayoutParams(size, size, Gravity.TOP | Gravity.START);
                 lp.setMarginStart(dp(cell.left()));
                 lp.topMargin = dp(cell.top());
-                bubbles.addView(bubble(items.get(i), grid), lp);
+                bubbles.addView(bubble(items.get(i), cell.diameter()), lp);
             }
             body.addView(bubbles, dp(side), dp(grid.height));
+            if (items.size() >= 3) {
+                scroll.setOnScrollChangeListener((v, x, y, oldX, oldY) -> scaleBubbles(bubbles, grid));
+                bubbles.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> scaleBubbles(bubbles, grid));
+            }
             body.addView(new View(this), FILL, dp(6));
             if (cameras.size() > 1) {
                 Button group = action("Group talk", this::group);
@@ -371,7 +376,19 @@ public final class MainActivity extends IntercomActivity {
         return new RippleDrawable(ColorStateList.valueOf(0x44ffffff), disk, null);
     }
 
-    private View bubble(TalkTarget target, Honeycomb grid) {
+    private void scaleBubbles(FrameLayout bubbles, Honeycomb grid) {
+        if (!home || scroll == null) return;
+        float density = getResources().getDisplayMetrics().density;
+        double center = (scroll.getScrollY() + scroll.getHeight() / 2.0 - bubbles.getTop()) / density;
+        for (int i = 0; i < grid.cells.size(); i++) {
+            View face = ((FrameLayout) bubbles.getChildAt(i)).getChildAt(0);
+            float scale = grid.scale(grid.cells.get(i), center);
+            face.setScaleX(scale);
+            face.setScaleY(scale);
+        }
+    }
+
+    private View bubble(TalkTarget target, int size) {
         FrameLayout cell = new FrameLayout(this);
         boolean group = target instanceof CameraGroup;
         cell.setContentDescription((group ? "Talk to group " : "Talk to ") + target.name());
@@ -382,7 +399,6 @@ public final class MainActivity extends IntercomActivity {
             else editTile(target);
             return true;
         });
-        int size = grid.bubbleSize(target.style());
         cell.addView(face(target.name(), target.style(), group, size),
                 new FrameLayout.LayoutParams(dp(size), dp(size), Gravity.CENTER));
         return cell;
@@ -396,7 +412,7 @@ public final class MainActivity extends IntercomActivity {
         TileStyle.Display display = style.display();
         if (display != TileStyle.Display.TITLE) {
             int icon = Honeycomb.iconSize(size, display);
-            disk.addView(glyphs.icon(this, style.glyph(), icon, ink), FILL, dp(icon + 5));
+            disk.addView(glyphs.icon(this, style.glyph(), icon, ink), FILL, dp(icon + (group ? 2 : 5)));
         }
         if (display != TileStyle.Display.GLYPH) {
             TextView title = label(name, display == TileStyle.Display.TITLE ? 14 : 12, ink, true);
@@ -404,22 +420,16 @@ public final class MainActivity extends IntercomActivity {
             title.setGravity(Gravity.CENTER);
             title.setEllipsize(TextUtils.TruncateAt.END);
             title.setIncludeFontPadding(false);
-            if (display == TileStyle.Display.BOTH) {
-                title.setAutoSizeTextTypeUniformWithConfiguration(9, 12, 1, TypedValue.COMPLEX_UNIT_SP);
-            }
-            disk.addView(title, dp(size * 4 / 5), display == TileStyle.Display.BOTH ? dp(16) : WRAP);
+            boolean both = display == TileStyle.Display.BOTH;
+            title.setAutoSizeTextTypeUniformWithConfiguration(9, both ? 12 : 14, 1, TypedValue.COMPLEX_UNIT_SP);
+            disk.addView(title, dp(Honeycomb.labelWidth(size, group)), dp(both ? 16 : Math.min(size - 12, 36)));
         }
-        if (!group) return disk;
-        FrameLayout face = new FrameLayout(this);
-        face.addView(disk, FILL, FILL);
-        int badge = Honeycomb.badgeSize(size);
-        TextView mark = glyphs.icon(this, "layers", badge * 7 / 10, WHITE);
-        mark.setBackground(circle(CARD));
-        var lp = new FrameLayout.LayoutParams(dp(badge), dp(badge), Gravity.TOP | Gravity.END);
-        lp.topMargin = dp(Honeycomb.badgeInset(size));
-        lp.setMarginEnd(lp.topMargin);
-        face.addView(mark, lp);
-        return face;
+        if (group) {
+            var ring = getDrawable(R.drawable.group_ring).mutate();
+            ring.setTint(ink);
+            disk.setForeground(ring);
+        }
+        return disk;
     }
 
     private void mode() {
@@ -627,7 +637,7 @@ public final class MainActivity extends IntercomActivity {
                     : talk.sendingCount() + " of " + targets.size() + " live";
         }
         if (!wifi()) note = "Waiting for Wi-Fi";
-        if (home && (cameras.size() > 2 || height < 190)) {
+        if (home && (cameras.size() + groups.size() > 2 || height < 190)) {
             status.setVisibility(count == 0 && wifi() ? View.GONE : View.VISIBLE);
         }
         if (!note.contentEquals(status.getText())) status.setText(note);

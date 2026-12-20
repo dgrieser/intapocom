@@ -22,7 +22,7 @@ Shortcuts never start audio by themselves. Widget and tile assignments stay on e
 
 <img src="docs/groups.png" width="225" alt="Downstairs and All rooms group tiles mixed with phone cameras"> <img src="docs/group.png" width="225" alt="Two selected cameras and the Save group button"> <img src="docs/watch-group.png" width="190" alt="Save a group on the watch">
 
-Look for the **stacked layers badge** on group tiles. It stays visible even when you change the glyph or hide the title.
+Group tiles have a **stacked layers badge** on the phone and a **dotted inner ring** on the watch, including Wear OS tiles. Both markers stay visible when you change the glyph or hide the title.
 
 - **Phone** — Tap the broadcast icon beside the pencil, select at least two cameras, then tap **Save group** and name it. Hold the lower part of the group tile to talk, or tap it in **Open line** mode. To change the group, tap the pencil, then its tile. You can rename it, change its members, choose **Tile style** or delete it.
 - **Watch** — Open **Group talk**, select at least two cameras and tap **Save group** below the list. Enter a name and tap **Save**. Tap the group's bubble in the app or on a Wear OS tile, then hold the microphone or tap the handset. Long-press the bubble in the app to change members, then tap **Edit group** to rename, restyle or delete it.
@@ -115,7 +115,7 @@ Switching modes or leaving the intercom screen stops the microphone and closes a
 
 **Watch** — Scroll to **Edit tiles** and select a camera or group. Choose **Move** to pick its position, or **Tile style** to change its appearance on the watch and all its Wear OS tiles. Choose a color preset or enter a six-digit hex color. Tap **Choose glyph** to browse or search. Tap **Apply** to save.
 
-Both apps let you show **Both**, **Glyph** or **Title** and choose **Small**, **Standard** or **Large**. Size changes tile height on the phone and relative bubble diameter on the watch. Watch bubbles adapt to the available space and keep their full touch area. [Copy settings to the watch](#copy-rooms-to-the-watch) to replace its grid with the phone's order and styles.
+Both apps let you show **Both**, **Glyph** or **Title** and choose **Small**, **Medium**, **Large** or **XL**. Existing Standard tiles appear as Medium. Size changes tile height on the phone and relative bubble diameter on the watch. With six or seven bubbles, move your favorite to position **4** to put it in the center. Swipe vertically or turn the crown to scroll. Bubbles shrink near the edge of the screen and keep their full touch area. [Copy settings to the watch](#copy-rooms-to-the-watch) to replace its grid with the phone's order and styles.
 
 ### Volume meters
 
